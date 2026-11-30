@@ -31,7 +31,6 @@ export const askVisionAid = createServerFn({method: 'POST'}).middleware([require
   for await (const event of stream) {
    if (event.type === 'response.output_text.delta') answer += event.delta;
    if (event.type === 'response.refusal.delta') answer += event.delta;
-   if (event.type === 'response.failed' || event.type === 'error') throw new Error('The assistant could not finish this request. Please try again.');
   }
   return {answer: answer || 'No answer was returned. Please try a clearer image or question.'};
  });
