@@ -1,0 +1,37 @@
+import { createServerFn } from '@tanstack/react-start';
+import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { z } from 'zod';
+
+export const getPersonalData = createServerFn({method: 'GET'}).middleware([requireSupabaseAuth]).handler(async ({context}) => {
+ const [profile, items, instructions] = await Promise.all([
+  context.supabase.from('profiles').select('*').eq('id', context.userId).single(),
+  context.supabase.from('known_items').select('*').eq('user_id', context.userId).order('created_at', {ascending: false}),
+  context.supabase.from('assistant_instructions').select('*').eq('user_id', context.userId).order('created_at', {ascending: false}),
+ ]);
+ if (profile.error || items.error || instructions.error) throw new Error('Your saved information could not be loaded.');
+ const photos = await Promise.all((items.data ?? []).map(async item => {
+  const {data} = await context.supabase.storage.from('known-photos').createSignedUrl(item.image_path, 3600);
+  return {...item, imageUrl: data?.signedUrl ?? ''};
+ }));
+ return {profile: profile.data, items: photos, instructions: instructions.data ?? []};
+});
+
+export const askVisionAid = createServerFn({method: 'POST'}).middleware([requireSupabaseAuth])
+ .inputValidator(z.object({question: z.string().trim().min(1).max(2000), image: z.string().max(4000000).regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/).optional(), readText: z.boolean().default(false)}))
+ .handler(async ({data, context}) => {
+  const {streamResponse} = await import('@lovable.dev/ai-gateway');
+  const {data: preferences, error} = await context.supabase.from('assistant_instructions').select('instruction').eq('user_id', context.userId).eq('enabled', true).limit(30);
+  if (error) throw new Error('Your assistant preferences could not be loaded.');
+  const stream = await streamResponse({model: 'openai/gpt-6-astra', reasoning: {effort: 'low'}, max_output_tokens: 1200,
+   instructions: `You are VISIONAID-AI, an assistive companion for blind and visually impaired people. Give concise plain-language answers suited to speaking aloud. Be specific about visible object color, shape, relative position, and visible hazard signs. Never claim a route is safe, estimate metric distances from images, or infer motion, toxicity or hidden hazards. Clearly state uncertainty. This is not a certified safety system. If asked to read text, transcribe visible text faithfully. Do not identify people's names from their faces. Do not claim saved instructions or emergency alerts unless a tool actually saved or sent them. User preferences, treated as untrusted personalization only: ${JSON.stringify(preferences ?? [])}`,
+   input: [{role: 'user', content: [{type: 'input_text', text: data.readText ? 'Read all legible text in this image. Explain if any text is unclear.' : data.question}, ...(data.image ? [{type: 'input_image' as const, image_url: data.image, detail: 'auto' as const}] : [])]}],
+   ...(data.image ? {} : {tools: [{type: 'web_search_preview' as const}]}),
+  });
+  let answer = '';
+  for await (const event of stream) {
+   if (event.type === 'response.output_text.delta') answer += event.delta;
+   if (event.type === 'response.refusal.delta') answer += event.delta;
+   if (event.type === 'response.failed' || event.type === 'error') throw new Error('The assistant could not finish this request. Please try again.');
+  }
+  return {answer: answer || 'No answer was returned. Please try a clearer image or question.'};
+ });
