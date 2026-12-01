@@ -30,3 +30,4 @@ use the editor.
 <!-- LOVABLE:END -->
 
 - Keep the decorative galaxy in the shared shell as a fixed, non-interactive layer with deterministic stars and CSS-only animation; this avoids hydration mismatches and respects reduced motion.
+- Keep touch feedback in a browser-only effect using gesture-initiated Web Audio, with a persistent mute control and speech suppression; sound must never block navigation or spoken assistance.

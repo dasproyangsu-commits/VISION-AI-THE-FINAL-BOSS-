@@ -8,7 +8,9 @@ const stars = Array.from({ length: 92 }, (_, index) => ({
 export function GalaxyBackground() {
   return <div className="galaxy-background" aria-hidden="true">
     <svg className="galaxy-stars" viewBox="0 0 1440 1000" preserveAspectRatio="none" focusable="false">
-      {stars.map((star, index) => <circle key={index} className="galaxy-star" cx={star.x} cy={star.y} r={star.radius} />)}
+      {[0, 1, 2].map(layer => <g key={layer} className={`galaxy-drift galaxy-drift-${layer}`}>
+        {stars.map((star, index) => index % 3 === layer ? <circle key={index} className="galaxy-star" cx={star.x} cy={star.y} r={star.radius} /> : null)}
+      </g>)}
     </svg>
     <svg className="galaxy-eye" viewBox="0 0 700 380" fill="none" focusable="false">
       <path d="M20 190Q350 -75 680 190Q350 455 20 190Z" />
