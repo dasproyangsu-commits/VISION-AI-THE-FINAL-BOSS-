@@ -28,3 +28,5 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+- Keep the decorative galaxy in the shared shell as a fixed, non-interactive layer with deterministic stars and CSS-only animation; this avoids hydration mismatches and respects reduced motion.

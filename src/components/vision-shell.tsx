@@ -7,6 +7,7 @@ import { useAuth } from './auth-provider';
 import { supabase } from '@/integrations/supabase/client';
 import { speak } from '@/lib/visionaid';
 import { VisionEye } from './vision-eye';
+import { GalaxyBackground } from './galaxy-background';
 
 const nav = [{path: '/', name: 'Home', icon: Home}, {path: '/guidance', name: 'Live guidance', icon: ScanLine}, {path: '/known', name: 'Known objects', icon: Users}, {path: '/assistant', name: 'Voice assistant', icon: AudioLines}] as const;
 export function VisionShell({children}: {children: ReactNode}) {
@@ -16,6 +17,7 @@ export function VisionShell({children}: {children: ReactNode}) {
   useEffect(() => { if (!loading && !user && !localStorage.getItem('visionaid-intro')) setWelcome(true); }, [user, loading]);
   function dismiss() { localStorage.setItem('visionaid-intro', 'accepted'); setWelcome(false); }
   return <div className="app-scene">
+    <GalaxyBackground />
     <a href="#main-content" className="sr-only focus:not-sr-only">Skip to main content</a>
     <header className="app-header">
       <Link to="/" className="brand" aria-label="VISIONAID-AI home"><span className="brand-mark"><Eye size={33} strokeWidth={1.4}/></span><span>VISIONAID<span className="text-gold">-AI</span><small>YOUR WORLD, WITHIN REACH</small></span></Link>
