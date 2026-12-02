@@ -1,7 +1,7 @@
 # VISIONAID-AI
-- [ ] Build accessible sci-fi dashboard, onboarding and navigation.
-- [ ] Add sign-in and personal profiles with Cloud.
-- [ ] Add known-object library and saved assistant instructions.
-- [ ] Add browser camera, microphone and on-demand vision assistance.
-- [ ] Add home-screen support and honest SOS/hardware setup states.
-- [ ] Verify mobile and desktop flows.
+- [ ] Finish camera access, live object detection, on-demand reading and spoken answers.
+- [ ] Finish profile preferences and home-screen assets.
+- [ ] Add manual SOS location sharing with honest emergency limitations.
+- [ ] Verify signed-in profiles, library, instructions, AI and desktop/mobile screens.
+- [ ] Connect USB distance readings using supplied Arduino L/C/R protocol at 9600 baud; verify parser and unsupported-device states. Physical hardware verification requires a connected device.
+- [ ] Native power-button/fall triggers and caregiver push alerts — require a native app and notification delivery setup.

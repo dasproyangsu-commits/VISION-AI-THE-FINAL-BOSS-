@@ -4,12 +4,15 @@ import { Button } from '@/components/ui/button';
 import { VisionShell } from '@/components/vision-shell';
 import { VisionEye } from '@/components/vision-eye';
 import { useAuth } from '@/components/auth-provider';
+import { usePersonal } from '@/hooks/use-personal';
 import { pageMeta } from '@/lib/visionaid';
 
 export const Route = createFileRoute('/')({head: () => pageMeta('Home', 'Your everyday companion for visual assistance, familiar objects, and spoken answers.'), component: Index});
 function Index() {
  const {user} = useAuth();
- const name = typeof user?.user_metadata['display_name'] === 'string' ? user.user_metadata['display_name'].split(' ')[0] : '';
+ const personal = usePersonal();
+ const fullName = personal.data?.profile.display_name ?? (typeof user?.user_metadata['display_name'] === 'string' ? user.user_metadata['display_name'] : '');
+ const name = fullName.split(' ')[0];
  return <VisionShell><div className="dashboard">
   <section className="welcome"><div><span className="eyebrow">YOUR EVERYDAY COMPANION</span><h1>Hello{name ? `, ${name}` : ', explorer'}<span className="text-gold">.</span></h1><p>A little support. A little more independence.</p></div><div className="status-pill"><span className="status-dot"/><span className="status-label">Ready when you are</span></div></section>
   <section className="guidance-band"><div className="guidance-copy"><span className="eyebrow flex items-center gap-2"><Sparkles size={13}/>A NEW PERSPECTIVE</span><h2>Your world.<br/>A clearer connection.</h2><p>Explore what’s around you, hear the words in front of you, and make the everyday feel more familiar.</p><Button variant="glow" className="start-guidance" asChild><Link to="/guidance"><ScanLine size={19}/>Start live guidance<ArrowRight className="ml-6"/></Link></Button></div><VisionEye/></section>

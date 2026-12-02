@@ -31,3 +31,6 @@ use the editor.
 
 - Keep the decorative galaxy in the shared shell as a fixed, non-interactive layer with deterministic stars and CSS-only animation; this avoids hydration mismatches and respects reduced motion.
 - Keep touch feedback in a browser-only effect using gesture-initiated Web Audio, with a persistent mute control and speech suppression; sound must never block navigation or spoken assistance.
+- Keep camera detection browser-only with dynamically imported TensorFlow and explicit media controls; release tracks and detection resources when stopped or unmounted.
+- Keep profile speech preferences in the account profile, and use them for automatic narration while keeping explicit Read aloud actions available.
+- SOS sharing uses gesture-requested device coordinates and the native share or SMS composer, never claims delivery or live tracking; browser capabilities cannot provide native emergency triggers.

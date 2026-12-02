@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "VISIONAID-AI",
+  "short_name": "VISIONAID",
+  "description": "Your world, within reach. Visual and spoken assistance.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#121a46",
+  "theme_color": "#121a46",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
