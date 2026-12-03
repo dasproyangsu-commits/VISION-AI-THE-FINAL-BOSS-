@@ -1,15 +1,34 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DetectedObject, ObjectDetection } from '@tensorflow-models/coco-ssd';
-import { hasDeviceMotion, hasVisualMotion } from '@/lib/camera';
+import { hasDeviceMotion, hasVisualMotion, isFrameInFocus } from '@/lib/camera';
 
-const MAX_DETECTIONS = 4;
+const DETECTION_CANDIDATES = 12;
+const DETECTION_MIN_SCORE = 0.4;
 const MOTION_THROTTLE_MS = 1500;
+
+type FocusTrackCapabilities = MediaTrackCapabilities & { focusMode?: string[] };
+type FocusConstraintSet = MediaTrackConstraintSet & { focusMode?: string };
+
+async function applyAutoFocus(track: MediaStreamTrack | undefined): Promise<string> {
+  if (!track || typeof track.getCapabilities !== 'function') return 'standard';
+  try {
+    const caps = track.getCapabilities() as FocusTrackCapabilities;
+    const modes = caps.focusMode ?? [];
+    const mode = modes.includes('continuous') ? 'continuous' : modes.includes('single-shot') ? 'single-shot' : '';
+    if (!mode) return 'standard';
+    await track.applyConstraints({ advanced: [{ focusMode: mode } as FocusConstraintSet] });
+    return mode;
+  } catch {
+    return 'standard';
+  }
+}
 
 export function useCamera() {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const generation = useRef(0);
   const lastMotionAt = useRef(0);
+  const focusModeRef = useRef('standard');
   const [active, setActive] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
@@ -18,6 +37,7 @@ export function useCamera() {
   const [movementDetected, setMovementDetected] = useState(false);
   const [movementCount, setMovementCount] = useState(0);
   const [detectionStatus, setDetectionStatus] = useState('');
+  const [focusStatus, setFocusStatus] = useState('');
 
   function stop() {
     generation.current += 1;
@@ -25,8 +45,18 @@ export function useCamera() {
     stream.current = null;
     if (video.current) video.current.srcObject = null;
     lastMotionAt.current = 0;
-    setActive(false); setStarting(false); setDetecting(false); setMovementDetected(false); setMovementCount(0); setDetections([]); setDetectionStatus('');
+    focusModeRef.current = 'standard';
+    setActive(false); setStarting(false); setDetecting(false); setMovementDetected(false); setMovementCount(0); setDetections([]); setDetectionStatus(''); setFocusStatus('');
   }
+
+  async function refocus() {
+    const track = stream.current?.getVideoTracks()[0];
+    if (!track) return;
+    const mode = await applyAutoFocus(track);
+    focusModeRef.current = mode;
+    setFocusStatus(mode === 'continuous' ? 'Refocusing with continuous autofocus…' : 'Refocus requested…');
+  }
+
   async function start() {
     if (starting || active) return;
     setStarting(true); setError('');
@@ -39,7 +69,7 @@ export function useCamera() {
         try { await motionEvent.requestPermission(); } catch { /* Fall back to camera frame motion. */ }
       }
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera access is not supported in this browser.');
-      const media = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}, width: {ideal: 1280}}, audio: false});
+      const media = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1080}}, audio: false});
       if (current !== generation.current) {media.getTracks().forEach(track => track.stop()); return;}
       stream.current = media;
       const element = video.current;
@@ -47,8 +77,13 @@ export function useCamera() {
       element.srcObject = media;
       await element.play();
       if (current !== generation.current) return;
+      const videoTrack = media.getVideoTracks()[0];
+      const focusMode = await applyAutoFocus(videoTrack);
+      if (current !== generation.current) return;
+      focusModeRef.current = focusMode;
       lastMotionAt.current = 0;
       setActive(true); setMovementDetected(false); setDetecting(false); setDetectionStatus('Waiting for movement to start live detection and short descriptions…');
+      setFocusStatus(focusMode === 'continuous' ? 'Checking focus · continuous autofocus enabled' : 'Checking focus…');
       media.getVideoTracks().forEach(track => {track.onended = stop;});
     } catch (e) {
       if (current === generation.current) {
@@ -65,8 +100,8 @@ export function useCamera() {
   useEffect(() => {
     if (!active) return;
     const canvas = document.createElement('canvas');
-    canvas.width = 64;
-    canvas.height = 48;
+    canvas.width = 128;
+    canvas.height = 96;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     let prevFrame: Uint8ClampedArray | null = null;
 
@@ -88,6 +123,9 @@ export function useCamera() {
       if (!ctx || !video.current || video.current.readyState < 2) return;
       ctx.drawImage(video.current, 0, 0, canvas.width, canvas.height);
       const currentFrame = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const inFocus = isFrameInFocus(currentFrame, canvas.width, canvas.height);
+      const modeLabel = focusModeRef.current === 'continuous' ? ' · continuous autofocus' : '';
+      setFocusStatus(inFocus ? `Focus clear${modeLabel}` : `Camera looks soft — hold steady or tap Refocus${modeLabel}`);
       if (prevFrame && hasVisualMotion(prevFrame, currentFrame)) {
         triggerMovement();
       }
@@ -110,7 +148,7 @@ export function useCamera() {
       if (cancelled || !model) return;
       try {
         if (video.current && video.current.readyState >= 2) {
-          const result = await model.detect(video.current, MAX_DETECTIONS, 0.65);
+          const result = await model.detect(video.current, DETECTION_CANDIDATES, DETECTION_MIN_SCORE);
           if (cancelled) {model.dispose(); return;}
           setDetections(result); setDetectionStatus('Movement sensed — live detection active');
         }
@@ -124,12 +162,12 @@ export function useCamera() {
         const tf = await import('@tensorflow/tfjs');
         await tf.ready();
         const coco = await import('@tensorflow-models/coco-ssd');
-        model = await coco.load({base: 'lite_mobilenet_v2'});
+        model = await coco.load({base: 'mobilenet_v2'});
         if (cancelled) {model.dispose(); return;}
         await detect();
       } catch {if (!cancelled) setDetectionStatus('Object detection could not load. Check your connection; you can still request a scene description.');}
     })();
     return () => {cancelled = true; if (timer) clearTimeout(timer); /* Dispose after pending inference has settled. */ if (model) void model.dispose();};
   }, [active, detecting]);
-  return {video, active, starting, error, start, stop, detections, detecting, movementDetected, movementCount, detectionStatus};
+  return {video, active, starting, error, start, stop, refocus, detections, detecting, movementDetected, movementCount, detectionStatus, focusStatus};
 }

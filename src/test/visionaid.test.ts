@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isWakeWord, itemSchema, instructionSchema } from '@/lib/visionaid';
-import { formatShortDetections, hasDeviceMotion, hasVisualMotion, objectPosition } from '@/lib/camera';
+import { formatShortDetections, hasDeviceMotion, hasVisualMotion, isFrameInFocus, objectPosition } from '@/lib/camera';
 import { locationMessage } from '@/lib/location';
 
 describe('Assistant commands and personal input', () => {
@@ -43,6 +43,21 @@ describe('Camera positions and SOS location', () => {
     const moved = new Uint8ClampedArray([160, 160, 160, 255, 40, 40, 40, 255]);
     expect(hasVisualMotion(still, still)).toBe(false);
     expect(hasVisualMotion(still, moved)).toBe(true);
+  });
+  it('distinguishes sharp in-focus frames from blurry flat frames', () => {
+    const w = 6;
+    const h = 6;
+    const blurry = new Uint8ClampedArray(w * h * 4).fill(128);
+    const sharp = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const v = (x + y) % 2 === 0 ? 255 : 0;
+        const i = (y * w + x) * 4;
+        sharp[i] = v; sharp[i + 1] = v; sharp[i + 2] = v; sharp[i + 3] = 255;
+      }
+    }
+    expect(isFrameInFocus(blurry, w, h)).toBe(false);
+    expect(isFrameInFocus(sharp, w, h)).toBe(true);
   });
   it('uses the device coordinates in the shared location', () => {
     expect(locationMessage(22.5726, 88.3639, 15)).toContain('https://maps.google.com/?q=22.572600,88.363900');

@@ -49,8 +49,40 @@ export function frameMotionScore(prev: Uint8ClampedArray, next: Uint8ClampedArra
   return pixels ? diff / pixels : 0;
 }
 
-export function hasVisualMotion(prev: Uint8ClampedArray, next: Uint8ClampedArray, threshold = 14): boolean {
+export function hasVisualMotion(prev: Uint8ClampedArray, next: Uint8ClampedArray, threshold = 8): boolean {
   return frameMotionScore(prev, next) >= threshold;
+}
+
+export function estimateFrameSharpness(rgba: Uint8ClampedArray, width: number, height: number): number {
+  if (width < 3 || height < 3 || rgba.length < width * height * 4) return 0;
+  const lum = new Float32Array(width * height);
+  for (let i = 0, p = 0; p < lum.length; i += 4, p += 1) {
+    lum[p] = ((rgba[i] ?? 0) * 3 + (rgba[i + 1] ?? 0) * 6 + (rgba[i + 2] ?? 0)) / 10;
+  }
+  let sum = 0;
+  let sumSq = 0;
+  let count = 0;
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 1; x < width - 1; x += 1) {
+      const idx = y * width + x;
+      const lap =
+        4 * (lum[idx] ?? 0) -
+        (lum[idx - 1] ?? 0) -
+        (lum[idx + 1] ?? 0) -
+        (lum[idx - width] ?? 0) -
+        (lum[idx + width] ?? 0);
+      sum += lap;
+      sumSq += lap * lap;
+      count += 1;
+    }
+  }
+  if (!count) return 0;
+  const mean = sum / count;
+  return Math.max(0, sumSq / count - mean * mean);
+}
+
+export function isFrameInFocus(rgba: Uint8ClampedArray, width: number, height: number, threshold = 25): boolean {
+  return estimateFrameSharpness(rgba, width, height) >= threshold;
 }
 
 export function hasDeviceMotion(
@@ -67,13 +99,13 @@ export function hasDeviceMotion(
 export function captureFrame(video: HTMLVideoElement) {
   if (!video.videoWidth || video.readyState < 2) throw new Error('Wait for the camera to be ready.');
   const canvas = document.createElement('canvas');
-  const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
+  const scale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
   canvas.width = Math.round(video.videoWidth * scale);
   canvas.height = Math.round(video.videoHeight * scale);
   const context = canvas.getContext('2d');
   if (!context) throw new Error('This browser cannot capture a camera image.');
   context.drawImage(video, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', 0.85);
+  return canvas.toDataURL('image/jpeg', 0.88);
 }
 
 export async function imageFromFile(file: File) {
