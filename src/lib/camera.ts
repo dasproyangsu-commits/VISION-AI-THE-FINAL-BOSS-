@@ -3,6 +3,67 @@ export function objectPosition(x: number, width: number, frameWidth: number) {
   return center < 1 / 3 ? 'left' : center > 2 / 3 ? 'right' : 'center';
 }
 
+export interface ShortDetection {
+  label: string;
+  position: 'left' | 'center' | 'right';
+  count: number;
+  score: number;
+}
+
+export function formatShortDetections(
+  detections: ReadonlyArray<{ class: string; bbox: [number, number, number, number]; score: number }>,
+  frameWidth: number,
+  maxItems = 4,
+): { items: ShortDetection[]; spoken: string } {
+  const safeWidth = Math.max(1, frameWidth);
+  const grouped = new Map<string, ShortDetection>();
+  const sorted = [...detections].sort((a, b) => b.score - a.score);
+  for (const item of sorted) {
+    const position = objectPosition(item.bbox[0], item.bbox[2], safeWidth);
+    const key = `${item.class}:${position}`;
+    const existing = grouped.get(key);
+    if (existing) {
+      existing.count += 1;
+    } else if (grouped.size < maxItems) {
+      grouped.set(key, { label: item.class, position, count: 1, score: item.score });
+    }
+  }
+  const items = Array.from(grouped.values());
+  const spoken = items
+    .map(item => `${item.count > 1 ? `${item.count} ${item.label}s` : item.label} ${item.position}`)
+    .join(', ');
+  return { items, spoken };
+}
+
+export function frameMotionScore(prev: Uint8ClampedArray, next: Uint8ClampedArray): number {
+  const len = Math.min(prev.length, next.length);
+  if (len < 4) return 0;
+  let diff = 0;
+  let pixels = 0;
+  for (let i = 0; i < len; i += 4) {
+    const prevLum = ((prev[i] ?? 0) * 3 + (prev[i + 1] ?? 0) * 6 + (prev[i + 2] ?? 0)) / 10;
+    const nextLum = ((next[i] ?? 0) * 3 + (next[i + 1] ?? 0) * 6 + (next[i + 2] ?? 0)) / 10;
+    diff += Math.abs(prevLum - nextLum);
+    pixels += 1;
+  }
+  return pixels ? diff / pixels : 0;
+}
+
+export function hasVisualMotion(prev: Uint8ClampedArray, next: Uint8ClampedArray, threshold = 14): boolean {
+  return frameMotionScore(prev, next) >= threshold;
+}
+
+export function hasDeviceMotion(
+  accel: { x?: number | null; y?: number | null; z?: number | null } | null | undefined,
+  threshold = 1.2,
+): boolean {
+  if (!accel) return false;
+  const x = accel.x ?? 0;
+  const y = accel.y ?? 0;
+  const z = accel.z ?? 0;
+  return Math.hypot(x, y, z) >= threshold;
+}
+
 export function captureFrame(video: HTMLVideoElement) {
   if (!video.videoWidth || video.readyState < 2) throw new Error('Wait for the camera to be ready.');
   const canvas = document.createElement('canvas');
