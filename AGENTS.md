@@ -33,5 +33,5 @@ use the editor.
 - Keep touch feedback in a browser-only effect using gesture-initiated Web Audio, with a persistent mute control and speech suppression; sound must never block navigation or spoken assistance.
 - Keep camera detection browser-only with dynamically imported TensorFlow and explicit media controls; release tracks and detection resources when stopped or unmounted.
 - Keep profile speech preferences in the account profile, and use them for automatic narration while keeping explicit Read aloud actions available.
-- SOS sharing uses gesture-requested device coordinates and the native share or SMS composer, never claims delivery or live tracking; browser capabilities cannot provide native emergency triggers.
+- SOS saves fresh device coordinates through authenticated server functions with server-derived ownership and private same-account Realtime subscriptions; movement monitoring needs explicit sensor/location consent, runs only in the visible browser, and never claims confirmed receipt, fall detection, background monitoring, or native power-button access.
 - Render first-visit onboarding as an unframed full-screen view in the shared shell with its own acknowledgement key; keep normal navigation hidden until it is dismissed.

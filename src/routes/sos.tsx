@@ -1,49 +1,61 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { useState } from 'react';
-import { HeartHandshake, MapPin, Share2, Copy, MessageCircle } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Activity, ArrowLeft, MapPin, Siren, Users, Zap, RefreshCw, Share2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { VisionShell } from '@/components/vision-shell';
+import { useAuth } from '@/components/auth-provider';
+import { useSos } from '@/components/sos-provider';
 import { pageMeta } from '@/lib/visionaid';
 import { locationMessage } from '@/lib/location';
+import { SOS_HOLD_MS } from '@/lib/sos';
 
 export const Route = createFileRoute('/sos')({
-  head: () => pageMeta('SOS', 'Emergency alert setup and caregiver location sharing information.'),
+  head: () => pageMeta('SOS emergency', 'Share a one-time emergency location with devices signed into your account, with optional foreground movement monitoring.'),
   component: Sos,
 });
 
 function Sos() {
-  const [message, setMessage] = useState('');
-  const [status, setStatus] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [phone, setPhone] = useState('');
-  function locate() {
-    setMessage('');setStatus('');
-    if (!navigator.geolocation) {setStatus('Location is not supported on this device.');return;}
-    setBusy(true);
-    navigator.geolocation.getCurrentPosition(position => {
-      setMessage(locationMessage(position.coords.latitude, position.coords.longitude, position.coords.accuracy));setStatus('Location ready. Nothing has been sent.');setBusy(false);
-    }, error => {setStatus(error.code === 1 ? 'Location access was denied. Allow access in browser settings.' : 'Your location could not be found. Try again outdoors or contact someone directly.');setBusy(false);}, {enableHighAccuracy: true, timeout: 15000, maximumAge: 0});
+  const { user } = useAuth();
+  const sos = useSos();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [holding, setHolding] = useState(false);
+  const [shareStatus, setShareStatus] = useState('');
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  function release() { if (timer.current) clearTimeout(timer.current); timer.current = undefined; setHolding(false); }
+  function hold() {
+    if (!user || sos.busy || timer.current) return;
+    setHolding(true);
+    timer.current = setTimeout(() => { timer.current = undefined; setHolding(false); void sos.trigger('manual'); }, SOS_HOLD_MS);
   }
-  async function share() {
-    if (!message) return;
+  async function share(latitude: number, longitude: number, accuracy: number) {
     try {
-      if (navigator.share) {await navigator.share({title: 'VISIONAID-AI — I need help', text: message});setStatus('Share window closed. Delivery is not confirmed.');}
-      else {await navigator.clipboard.writeText(message);setStatus('Location copied. Nothing has been sent.');}
-    } catch (e) {setStatus(e instanceof DOMException && e.name === 'AbortError' ? 'Sharing cancelled. Nothing has been sent.' : 'Could not share. You can copy the message below.');}
+      const text = locationMessage(latitude, longitude, accuracy);
+      if (navigator.share) { await navigator.share({ title: 'VISIONAID-AI SOS', text }); setShareStatus('Share window closed. Delivery is not confirmed.'); }
+      else { await navigator.clipboard.writeText(text); setShareStatus('Location copied. Nothing has been sent outside your account.'); }
+    } catch { setShareStatus('Share cancelled or unavailable. Use the location link or call directly.'); }
   }
-  return (
-    <VisionShell>
-      <div className="dashboard">
-        <span className="eyebrow">EMERGENCY SUPPORT</span>
-        <h1 className="page-heading">SOS.</h1>
-        <p className="page-description">If you need immediate help, call local emergency services directly. This app does not automatically send emergency alerts.</p>
-        <div className="section-heading"><h2>Share where you are</h2></div>
-        <div className="flex flex-wrap gap-3"><Button variant="glow" className="h-12" disabled={busy} onClick={locate}><MapPin/>{busy ? 'Finding location…' : message ? 'Refresh my location' : 'Get my location'}</Button><Button variant="outline" className="h-12" disabled={!message} onClick={() => void share()}><Share2/>Share location</Button></div>
-        <p role="status" className="safety-note">{status}</p>
-        {message && <div className="form-stack max-w-2xl mt-6"><label className="field">Help message<textarea value={message} readOnly/></label><Button variant="outline" className="w-fit h-12" onClick={async () => {try {await navigator.clipboard.writeText(message);setStatus('Message copied. Nothing has been sent.');}catch {setStatus('Copy is unavailable. Select and copy the help message.');}}}><Copy/>Copy message</Button><label className="field">Caregiver phone number<input type="tel" autoComplete="tel" value={phone} maxLength={30} onChange={e => setPhone(e.target.value)} placeholder="Phone number"/></label>{/^[+\d ()-]{3,30}$/.test(phone) && <Button variant="outline" className="h-12 w-fit" asChild><a href={`sms:${phone.replace(/[^+\d]/g, '')}?body=${encodeURIComponent(message)}`}><MessageCircle/>Open text message</a></Button>}</div>}
-        <div className="utility-band"><HeartHandshake className="text-gold shrink-0"/><p><strong>No automatic alerts are active</strong>This shares a one-time location, not live tracking. Caregiver push notifications, long power-button presses and background fall detection require a native phone app and separate notification setup.</p></div>
-        <Button variant="ghost" className="mt-6" asChild><Link to="/">Back to home</Link></Button>
-      </div>
-    </VisionShell>
-  );
+  return <VisionShell><div className="dashboard sos-page">
+    <div className="sos-heading"><Button variant="ghost" asChild><Link to="/"><ArrowLeft />Back</Link></Button><h1>SOS EMERGENCY</h1></div>
+    <p className="sos-intro">A helping hand, when it matters. Share your location with a parent or trusted person signed into the same account.</p>
+    <div className="sos-activation">
+      <Button variant="ghost" className="sos-hold" data-holding={holding} disabled={!user || sos.busy} aria-label="Activate SOS" onPointerDown={event => { if (event.button !== 0) return; event.currentTarget.setPointerCapture(event.pointerId); hold(); }} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release} onClick={event => { if (event.detail === 0) void sos.trigger('manual'); }}>
+        <Siren aria-hidden="true" /><strong>SOS</strong><span>{sos.busy ? 'FINDING LOCATION…' : holding ? 'KEEP HOLDING…' : 'HOLD TO ACTIVATE'}</span>
+      </Button>
+      <p>Hold for 1 second to share an SOS location.</p>
+      <p className="safety-note">For immediate danger, call local emergency services.</p>
+      {!user && <Button variant="glow" className="h-12" asChild><Link to="/auth">Sign in to activate SOS</Link></Button>}
+    </div>
+    <div className="sos-methods">
+      <div><Zap /><h2>Power press</h2><p>Native app only</p></div>
+      <div data-active={sos.monitoring}><Activity /><h2>Sudden jerk</h2><p>{sos.monitoring ? 'Monitoring enabled' : 'Not enabled'}</p></div>
+      <div><Siren /><h2>Manual</h2><p>Hold SOS button</p></div>
+    </div>
+    <section className="sos-monitor"><div><h2><Activity />Movement protection</h2><p role="status">{sos.sensorStatus}</p></div><Button variant={sos.monitoring ? 'outline' : 'glow'} className="h-12" disabled={!user || sos.busy} onClick={() => { if (sos.monitoring) sos.stopMonitoring(); else void sos.enableMonitoring(); }}>{sos.monitoring ? 'Stop monitoring' : 'Enable monitoring'}</Button></section>
+    <p className="safety-note">Enabling monitoring allows sudden movement to save your current location automatically while this app is visible. Movement can cause false alarms; it cannot confirm a fall or crash. Monitoring pauses when the app is hidden or closed.</p>
+    <p role="status" className="sos-status">{sos.status || shareStatus}</p>
+    <section className="sos-account"><h2><Users />TRUSTED ACCOUNT</h2><p>{user ? user.email : 'No account signed in'}</p><p className="safety-note">A parent or trusted person must sign into this exact account and keep the app open to receive an in-app alert. This does not send email, SMS, emergency services, or closed-app notifications. Each alert contains a one-time location, not live tracking.</p></section>
+    <section className="sos-history"><div className="sos-section-heading"><h2><MapPin />RECENT ALERTS</h2><Button variant="ghost" size="icon" title="Refresh alerts" aria-label="Refresh alerts" disabled={!user || sos.alerts.isFetching} onClick={() => void sos.alerts.refetch()}><RefreshCw /></Button></div>
+      {!user ? <p className="safety-note">Sign in to see your account’s alerts.</p> : sos.alerts.isPending ? <p role="status">Loading alerts…</p> : sos.alerts.isError ? <p role="alert">Could not load alerts. Try refreshing.</p> : sos.alerts.data?.length === 0 ? <p className="safety-note">No alerts yet.</p> : <ul className="sos-alert-list">{sos.alerts.data?.map(alert => <li key={alert.id}><div><h3>{alert.trigger_type === 'jerk' ? 'Sudden jerk' : 'Manual SOS'}</h3><time dateTime={alert.created_at}>{new Date(alert.created_at).toLocaleString()}</time></div><a className="sos-map-link" href={`https://maps.google.com/?q=${alert.latitude},${alert.longitude}`} target="_blank" rel="noopener noreferrer"><MapPin />{alert.latitude.toFixed(4)}, {alert.longitude.toFixed(4)}</a><div className="sos-alert-bottom"><span>Accuracy ±{Math.round(alert.accuracy)} m · Receipt unconfirmed</span><Button variant="ghost" size="icon" title="Share this location" aria-label="Share this location" onClick={() => void share(alert.latitude, alert.longitude, alert.accuracy)}><Share2 /></Button></div></li>)}</ul>}
+    </section>
+  </div></VisionShell>;
 }

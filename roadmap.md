@@ -1,5 +1,6 @@
 # VISIONAID-AI
 - [x] Add full-screen welcome with animated eye, moving stars, radiant white Continue, and accessible sound/read-aloud controls.
+- [ ] Match SOS reference and verify manual/sudden-movement private same-account alerts on two open devices.
 - [ ] Finish camera access, live object detection, on-demand reading and spoken answers.
 - [ ] Finish profile preferences and home-screen assets.
 - [ ] Add manual SOS location sharing with honest emergency limitations.

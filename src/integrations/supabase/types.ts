@@ -22,6 +22,7 @@ export type Database = {
           instruction: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           enabled?: boolean
@@ -55,6 +56,7 @@ export type Database = {
           name: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -88,6 +90,7 @@ export type Database = {
           id: string
           spoken_feedback: boolean
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string
@@ -101,6 +104,45 @@ export type Database = {
           spoken_feedback?: boolean
         }
         Relationships: []
+      }
+      sos_alerts: {
+        Row: {
+          accuracy: number
+          created_at: string
+          id: string
+          latitude: number
+          longitude: number
+          trigger_type: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          accuracy: number
+          created_at?: string
+          id: string
+          latitude: number
+          longitude: number
+          trigger_type: string
+          user_id: string
+        }
+        Update: {
+          accuracy?: number
+          created_at?: string
+          id?: string
+          latitude?: number
+          longitude?: number
+          trigger_type?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sos_alerts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
