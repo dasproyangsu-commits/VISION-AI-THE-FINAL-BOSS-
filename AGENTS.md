@@ -34,3 +34,4 @@ use the editor.
 - Keep camera detection browser-only with dynamically imported TensorFlow and explicit media controls; release tracks and detection resources when stopped or unmounted.
 - Keep profile speech preferences in the account profile, and use them for automatic narration while keeping explicit Read aloud actions available.
 - SOS sharing uses gesture-requested device coordinates and the native share or SMS composer, never claims delivery or live tracking; browser capabilities cannot provide native emergency triggers.
+- Render first-visit onboarding as an unframed full-screen view in the shared shell with its own acknowledgement key; keep normal navigation hidden until it is dismissed.
