@@ -17,7 +17,7 @@ export function WelcomeScreen({ signedIn, soundEnabled, toggleSound, onContinue 
     <GalaxyBackground />
     <header className="welcome-top">
       <span className="eyebrow">A world within reach</span>
-      <Button variant="ghost" size="icon" className="welcome-sound" data-touch-sound-toggle aria-label={soundEnabled ? 'Mute touch sounds' : 'Enable touch sounds'} title={soundEnabled ? 'Mute touch sounds' : 'Enable touch sounds'} aria-pressed={soundEnabled} onClick={toggleSound}>
+      <Button variant="ghost" size="icon" className="welcome-sound" data-touch-sound-toggle data-voice-control="touch-sounds" aria-label={soundEnabled ? 'Mute touch sounds' : 'Enable touch sounds'} title={soundEnabled ? 'Mute touch sounds' : 'Enable touch sounds'} aria-pressed={soundEnabled} onClick={toggleSound}>
         {soundEnabled ? <Volume2 /> : <VolumeX />}
       </Button>
     </header>
@@ -30,11 +30,12 @@ export function WelcomeScreen({ signedIn, soundEnabled, toggleSound, onContinue 
     </main>
     <footer className="welcome-bottom">
       <div className="welcome-privacy"><ShieldCheck aria-hidden="true" /><div><strong>Your privacy comes first.</strong><p>Camera analysis only when guidance is active or requested. AI can make mistakes; never rely on it for safe navigation.</p></div></div>
-      <Button variant="glow" className="welcome-continue" asChild><Link to={signedIn ? '/' : '/auth'} onClick={onContinue}>Continue<ArrowRight aria-hidden="true" /></Link></Button>
+      <Button variant="glow" className="welcome-continue" data-voice-control="continue" asChild><Link to={signedIn ? '/' : '/auth'} onClick={onContinue}>Continue<ArrowRight aria-hidden="true" /></Link></Button>
       <div className="welcome-secondary">
-        <Button variant="ghost" onClick={() => speak('Welcome to VISIONAID AI. Your world, within reach. A little support. A little more independence. Your privacy comes first. Camera analysis only when guidance is active or requested. AI can make mistakes. Never rely on it for safe navigation. Continue to get started, or explore first.')}><Volume2 />Read aloud</Button>
-        <Button variant="ghost" onClick={onContinue}>Explore first<ArrowRight /></Button>
+        <Button variant="ghost" data-voice-control="read-aloud" onClick={() => speak('Welcome to VISIONAID AI. Your world, within reach. A little support. A little more independence. Your privacy comes first. Camera analysis only when guidance is active or requested. AI can make mistakes. Never rely on it for safe navigation. Continue to get started, or explore first.')}><Volume2 />Read aloud</Button>
+        <Button variant="ghost" data-voice-control="explore-first" onClick={onContinue}>Explore first<ArrowRight /></Button>
       </div>
+      <p className="welcome-voice-hint">Start Voice assistant, then say “VISION AI ACTIVATE” to continue, explore, or change settings.</p>
       <Link to="/privacy" onClick={onContinue} className="welcome-privacy-link">Privacy & safety</Link>
     </footer>
   </div>;

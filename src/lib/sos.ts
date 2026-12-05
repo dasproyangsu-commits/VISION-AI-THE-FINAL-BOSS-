@@ -3,6 +3,8 @@ import { z } from 'zod';
 export const SOS_HOLD_MS = 1000;
 export const SOS_COOLDOWN_MS = 30000;
 export const SOS_ACCELERATION_THRESHOLD = 22;
+export const SOS_AUTO_MONITOR_KEY = 'visionaid-sos-auto-monitor';
+export function shouldAutoStartMonitoring(preference: string | null) { return preference !== 'off'; }
 export const sosAlertSchema = z.object({
   id: z.uuid(),
   trigger_type: z.enum(['manual', 'jerk']),

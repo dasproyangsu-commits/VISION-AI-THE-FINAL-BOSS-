@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from './auth-provider';
 import { supabase } from '@/integrations/supabase/client';
 import { getSosAlerts, createSosAlert } from '@/lib/sos.functions';
-import { canTriggerSos, isSuddenJerk } from '@/lib/sos';
+import { canTriggerSos, isSuddenJerk, shouldAutoStartMonitoring, SOS_AUTO_MONITOR_KEY } from '@/lib/sos';
 
 function deviceLocation(): Promise<GeolocationPosition> {
   return new Promise((resolve, reject) => {
@@ -25,6 +25,7 @@ function useSosState() {
   const mutation = useMutation({ mutationFn: save, onSuccess: () => client.invalidateQueries({ queryKey: ['sos-alerts', user?.id] }) });
   const saveAlert = mutation.mutateAsync;
   const [monitoring, setMonitoring] = useState(false);
+  const [autoStart, setAutoStart] = useState(true);
   const [sensorStatus, setSensorStatus] = useState('Movement monitoring is off');
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
@@ -34,9 +35,10 @@ function useSosState() {
   const mounted = useRef(true);
   const generation = useRef(0);
   const activeUser = useRef(user?.id);
+  const autoAttempted = useRef<string | null>(null);
   activeUser.current = user?.id;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; generation.current += 1; }; }, []);
-  useEffect(() => { setMonitoring(false); generation.current += 1; setStatus(''); setIncoming(false); lastTrigger.current = -Infinity; }, [user?.id]);
+  useEffect(() => { setMonitoring(false); generation.current += 1; setStatus(''); setIncoming(false); lastTrigger.current = -Infinity; autoAttempted.current = null; }, [user?.id]);
 
   const trigger = useCallback(async (type: 'manual' | 'jerk') => {
     if (!user || inFlight.current) return;
@@ -55,18 +57,42 @@ function useSosState() {
     } finally { inFlight.current = false; if (mounted.current) setBusy(false); }
   }, [user, saveAlert]);
 
-  async function enableMonitoring() {
+  const enableMonitoring = useCallback(async (automatic = false) => {
     if (!user || monitoring) return;
+    if (!automatic) {
+      setAutoStart(true);
+      try { localStorage.setItem(SOS_AUTO_MONITOR_KEY, 'on'); } catch { /* Monitoring still works when storage is unavailable. */ }
+    }
     const currentGeneration = ++generation.current;
+    setSensorStatus(automatic ? 'Starting automatic movement protection…' : 'Requesting movement and location access…');
     try {
       if (!('DeviceMotionEvent' in window)) throw new Error('Movement sensors are unavailable. Use the manual SOS button.');
       const motion = window.DeviceMotionEvent as typeof DeviceMotionEvent & { requestPermission?: () => Promise<string> };
+      if (automatic && motion.requestPermission) throw new Error('Automatic SOS needs your permission. Select Enable monitoring to allow movement and location access.');
       if (motion.requestPermission && await motion.requestPermission() !== 'granted') throw new Error('Movement access was denied. Use the manual SOS button.');
       await deviceLocation();
-      if (mounted.current && generation.current === currentGeneration) { setMonitoring(true); setSensorStatus('Waiting for movement sensor'); setStatus(''); }
-    } catch (error) { if (mounted.current && generation.current === currentGeneration) setStatus(error instanceof Error ? error.message : 'Could not enable movement monitoring.'); }
+      if (mounted.current && generation.current === currentGeneration) { setMonitoring(true); setSensorStatus('Waiting for movement sensor'); setStatus('Automatic movement protection is on while this app is visible.'); }
+    } catch (error) { if (mounted.current && generation.current === currentGeneration) { setSensorStatus('Automatic movement protection is not active'); setStatus(error instanceof Error ? error.message : 'Could not enable movement monitoring.'); } }
+  }, [monitoring, user]);
+
+  useEffect(() => {
+    if (!user || monitoring || autoAttempted.current === user.id) return;
+    let preference: string | null = null;
+    try { preference = localStorage.getItem(SOS_AUTO_MONITOR_KEY); } catch { /* Use the automatic default when storage is unavailable. */ }
+    const allowed = shouldAutoStartMonitoring(preference);
+    setAutoStart(allowed);
+    if (!allowed) return;
+    autoAttempted.current = user.id;
+    void enableMonitoring(true);
+  }, [enableMonitoring, monitoring, user]);
+
+  function stopMonitoring() {
+    generation.current += 1;
+    setMonitoring(false);
+    setAutoStart(false);
+    setSensorStatus('Movement monitoring is off. Automatic startup is disabled.');
+    try { localStorage.setItem(SOS_AUTO_MONITOR_KEY, 'off'); } catch { /* The current session still stops monitoring. */ }
   }
-  function stopMonitoring() { generation.current += 1; setMonitoring(false); setSensorStatus('Movement monitoring is off'); }
 
   useEffect(() => {
     if (!monitoring) return;
@@ -111,7 +137,7 @@ function useSosState() {
     return () => { void supabase.removeChannel(channel); };
   }, [user, client]);
 
-  return { alerts, monitoring, sensorStatus, status, busy, trigger, enableMonitoring, stopMonitoring, incoming, dismissIncoming: () => setIncoming(false) };
+  return { alerts, monitoring, autoStart, sensorStatus, status, busy, trigger, enableMonitoring, stopMonitoring, incoming, dismissIncoming: () => setIncoming(false) };
 }
 
 type SosState = ReturnType<typeof useSosState>;

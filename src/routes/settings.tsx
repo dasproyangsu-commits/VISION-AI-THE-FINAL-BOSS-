@@ -34,7 +34,7 @@ function ProfileForm({profile}: {profile: Tables<'profiles'>}) {
     } catch {toast.error('Your profile could not be saved. Please try again.');}
     finally {setBusy(false);}
   }
-  return <form className="form-stack max-w-xl" onSubmit={save}><label className="field">Your name<input value={name} onChange={e => setName(e.target.value)} maxLength={100} required autoComplete="name"/></label><label className="flex items-center justify-between gap-4 text-sm">Automatic spoken feedback<Switch checked={spoken} onCheckedChange={setSpoken}/></label><Button variant="glow" className="h-12 w-fit" disabled={busy}><Save/>{busy ? 'Saving…' : 'Save profile'}</Button></form>;
+  return <form className="form-stack max-w-xl" onSubmit={save}><label className="field">Your name<input value={name} onChange={e => setName(e.target.value)} maxLength={100} required autoComplete="name"/></label><label className="flex items-center justify-between gap-4 text-sm">Automatic spoken feedback<Switch data-voice-control="spoken-feedback" aria-label="Automatic spoken feedback" checked={spoken} onCheckedChange={setSpoken}/></label><Button variant="glow" className="h-12 w-fit" disabled={busy}><Save/>{busy ? 'Saving…' : 'Save profile'}</Button></form>;
 }
 
 function Settings() {

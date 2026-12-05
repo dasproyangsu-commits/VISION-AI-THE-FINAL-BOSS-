@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { commandAfterWakeWord, parseVoiceCommand, VOICE_WAKE_WINDOW_MS } from '@/lib/voice-commands';
+
+describe('Global voice assistant commands', () => {
+  it('requires the full wake phrase and removes it from the command', () => {
+    expect(commandAfterWakeWord('open settings')).toBeNull();
+    expect(commandAfterWakeWord('Vision AI Activate, open settings')).toBe('open settings');
+    expect(commandAfterWakeWord('VISION AI ACTIVATE!')).toBe('');
+  });
+  it('keeps the follow-up command window short', () => {
+    expect(VOICE_WAKE_WINDOW_MS).toBe(15000);
+  });
+  it('opens named pages', () => {
+    expect(parseVoiceCommand('open live guidance')).toEqual({ type: 'navigate', to: '/guidance', label: 'Live guidance' });
+    expect(parseVoiceCommand('go to known objects')).toEqual({ type: 'navigate', to: '/known', label: 'Known objects and people' });
+  });
+  it('turns camera, movement monitoring, sound and spoken feedback on or off', () => {
+    expect(parseVoiceCommand('start camera')).toMatchObject({ type: 'control', control: 'camera', desired: true });
+    expect(parseVoiceCommand('stop monitoring')).toMatchObject({ type: 'control', control: 'movement-monitoring', desired: false });
+    expect(parseVoiceCommand('mute touch sounds')).toMatchObject({ type: 'control', control: 'touch-sounds', desired: false });
+    expect(parseVoiceCommand('turn on automatic spoken feedback')).toMatchObject({ type: 'control', control: 'spoken-feedback', desired: true });
+  });
+  it('operates visible choices and never turns an SOS request into an automatic alert', () => {
+    expect(parseVoiceCommand('show people')).toMatchObject({ type: 'control', control: 'library-people' });
+    expect(parseVoiceCommand('choose explore first')).toMatchObject({ type: 'control', control: 'explore-first' });
+    expect(parseVoiceCommand('activate SOS')).toEqual({ type: 'navigate', to: '/sos', label: 'SOS emergency' });
+  });
+});

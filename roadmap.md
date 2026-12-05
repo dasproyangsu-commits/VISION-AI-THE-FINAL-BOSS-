@@ -1,4 +1,6 @@
 # VISIONAID-AI
+- [ ] Add app-wide VISION AI ACTIVATE voice navigation and control toggles, including the welcome screen.
+- [ ] Auto-start SOS movement monitoring for signed-in users while preserving explicit permissions and the user's stop choice.
 - [x] Add full-screen welcome with animated eye, moving stars, radiant white Continue, and accessible sound/read-aloud controls.
 - [ ] Match SOS reference and verify manual/sudden-movement private same-account alerts on two open devices.
 - [ ] Finish camera access, live object detection, on-demand reading and spoken answers.

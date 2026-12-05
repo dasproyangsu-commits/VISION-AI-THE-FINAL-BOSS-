@@ -30,7 +30,7 @@ export function VisionShell({children}: {children: ReactNode}) {
       <Link to="/" className="brand" aria-label="VISIONAID-AI home"><span className="brand-mark"><Eye size={33} strokeWidth={1.4}/></span><span>VISIONAID<span className="text-gold">-AI</span><small>YOUR WORLD, WITHIN REACH</small></span></Link>
       <nav aria-label="Main navigation" className="desktop-nav">{nav.map(n => <Button key={n.path} variant="nav" data-active={location.pathname === n.path} asChild><Link to={n.path}>{n.name}</Link></Button>)}</nav>
       <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon" data-touch-sound-toggle aria-label={soundEnabled ? 'Mute touch sounds' : 'Enable touch sounds'} title={soundEnabled ? 'Mute touch sounds' : 'Enable touch sounds'} aria-pressed={soundEnabled} onClick={toggleSound}>{soundEnabled ? <Volume2 size={19}/> : <VolumeX size={19}/>}</Button>
+        <Button variant="ghost" size="icon" data-touch-sound-toggle data-voice-control="touch-sounds" aria-label={soundEnabled ? 'Mute touch sounds' : 'Enable touch sounds'} title={soundEnabled ? 'Mute touch sounds' : 'Enable touch sounds'} aria-pressed={soundEnabled} onClick={toggleSound}>{soundEnabled ? <Volume2 size={19}/> : <VolumeX size={19}/>}</Button>
         <Button variant="ghost" size="icon" asChild title="Settings"><Link to="/settings" aria-label="Settings"><Settings size={19}/></Link></Button>
         {user ? <Button variant="ghost" size="icon" title="Sign out" aria-label="Sign out" onClick={() => void supabase.auth.signOut()}><LogOut/></Button> : <Button variant="outline" size="sm" asChild><Link to="/auth">Sign in</Link></Button>}
       </div>

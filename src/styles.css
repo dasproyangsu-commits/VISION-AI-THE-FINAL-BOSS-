@@ -358,7 +358,17 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--gold); outline-
 .sos-alert-bottom { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .sos-notification { position: fixed; z-index: 60; top: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; width: min(430px, calc(100% - 24px)); padding: 14px 16px; background: var(--popover); color: var(--sos-accent); border: 1px solid var(--sos-edge); box-shadow: var(--sos-shadow); border-radius: 8px; }
 .sos-notification > a { flex: 1; font-size: 14px; text-decoration: underline; }
-@media (max-width: 640px) { .sos-heading { gap: 12px; } .sos-heading > h1 { font-size: 21px; } .sos-intro { font-size: 14px; } .sos-hold { width: 220px; height: 220px; } .sos-methods { gap: 8px; } .sos-methods h2 { font-size: 14px; } .sos-monitor { align-items: flex-start; flex-direction: column; } .sos-monitor > button { width: 100%; } }
+.global-voice { position: fixed; right: 24px; bottom: 24px; z-index: 55; display: grid; justify-items: end; gap: 12px; max-width: min(390px, calc(100% - 32px)); }
+.global-voice-trigger { min-height: 54px; border-radius: 28px; padding: 0 22px; box-shadow: var(--welcome-radiance); }
+.global-voice-panel { width: 100%; padding: 16px; border: 1px solid var(--gold); border-radius: var(--radius-xl); background: var(--popover); box-shadow: var(--welcome-radiance); }
+.global-voice-panel-heading { display: flex; align-items: center; gap: 10px; }
+.global-voice-panel-heading > svg { color: var(--gold); width: 20px; }
+.global-voice-panel-heading > strong { flex: 1; font-family: var(--font-display); font-weight: 500; }
+.global-voice-panel-heading > button { width: 36px; height: 36px; }
+.global-voice-panel p { margin: 10px 0 0; font-size: 12px; line-height: 1.7; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.global-voice-panel .global-voice-answer { color: var(--foreground); font-size: 14px; max-height: 180px; overflow-y: auto; }
+.welcome-voice-hint { margin: 12px auto 0; color: var(--muted-foreground); font-size: 11px; line-height: 1.6; }
+@media (max-width: 640px) { .global-voice { right: 16px; bottom: 88px; } .global-voice-trigger { width: 56px; height: 56px; padding: 0; } .global-voice-trigger-label { display: none; } .global-voice-panel { max-width: calc(100vw - 32px); } .sos-heading { gap: 12px; } .sos-heading > h1 { font-size: 21px; } .sos-intro { font-size: 14px; } .sos-hold { width: 220px; height: 220px; } .sos-methods { gap: 8px; } .sos-methods h2 { font-size: 14px; } .sos-monitor { align-items: flex-start; flex-direction: column; } .sos-monitor > button { width: 100%; } }
 @media (max-width: 640px) {
  .welcome-scene { padding-left: 26px; padding-right: 26px; }
  .welcome-content h1 { font-size: 38px; }
