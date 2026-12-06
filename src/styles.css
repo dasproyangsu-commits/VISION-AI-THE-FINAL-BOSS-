@@ -246,6 +246,17 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--gold); outline-
 .empty-state svg { margin: 0 auto 20px; color: var(--gold); width: 40px; height: 40px; }
 .empty-state h2 { font-family: var(--font-display); font-size: 22px; margin-bottom: 10px; }
 .empty-state p { color: var(--muted-foreground); font-size: 13px; margin: 0 auto 24px; max-width: 400px; line-height: 1.8; }
+.sensor-panel { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 26px 0; }
+.sensor-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.sensor-panel-heading > div { display: flex; align-items: center; gap: 14px; }
+.sensor-panel-heading > div > svg { color: var(--gold); width: 30px; height: 30px; flex-shrink: 0; }
+.sensor-panel h3 { font-family: var(--font-display); font-size: 20px; font-weight: 500; }
+.sensor-panel p { color: var(--muted-foreground); font-size: 12px; line-height: 1.8; margin-top: 6px; }
+.sensor-readings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 24px 0 18px; }
+.sensor-reading { border: 1px solid var(--border); border-radius: 8px; background: var(--feature-fill); padding: 18px; }
+.sensor-reading > span { display: block; color: var(--muted-foreground); font-size: 11px; text-transform: uppercase; }
+.sensor-reading > strong { display: block; color: var(--foreground); font-family: var(--font-display); font-size: 24px; font-weight: 500; margin-top: 8px; overflow-wrap: anywhere; }
+.sensor-panel[data-connected='true'] .sensor-reading { border-color: var(--success); }
 .modal-panel { background: var(--popover); color: var(--foreground); border: 1px solid var(--border); max-height: 85dvh; overflow-y: auto; }
 .camera-stage { background: var(--background); aspect-ratio: 16 / 10; position: relative; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--border); margin: 28px 0 20px; border-radius: 8px; }
 .camera-stage video { width: 100%; height: 100%; object-fit: cover; }
@@ -375,7 +386,8 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--gold); outline-
  .welcome-content h2 { font-size: 34px; }
  .welcome-content .visual-eye { height: 190px; }
 }
-@media (max-width: 360px) { .welcome-content h1 { font-size: 32px; } .welcome-scene { padding-left: 20px; padding-right: 20px; } }
+@media (max-width: 640px) { .sensor-panel-heading { align-items: flex-start; flex-direction: column; } .sensor-panel-heading > button { width: 100%; } .sensor-reading { padding: 14px 10px; } .sensor-reading > strong { font-size: 19px; } }
+@media (max-width: 360px) { .welcome-content h1 { font-size: 32px; } .welcome-scene { padding-left: 20px; padding-right: 20px; } .sensor-readings { grid-template-columns: 1fr; } }
 @media (max-height: 740px) { .welcome-content { padding: 12px 0; } .welcome-content .visual-eye { height: 140px; } .welcome-content h2 { font-size: 30px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media (max-width: 900px) { .desktop-nav { gap: 2px; } .nav-button { padding: 10px; font-size: 11px; } .brand { font-size: 18px; } .guidance-copy h2 { font-size: 34px; } .feature-button { padding: 20px; } }

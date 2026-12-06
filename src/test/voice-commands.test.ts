@@ -19,6 +19,7 @@ describe('Global voice assistant commands', () => {
     expect(parseVoiceCommand('stop monitoring')).toMatchObject({ type: 'control', control: 'movement-monitoring', desired: false });
     expect(parseVoiceCommand('mute touch sounds')).toMatchObject({ type: 'control', control: 'touch-sounds', desired: false });
     expect(parseVoiceCommand('turn on automatic spoken feedback')).toMatchObject({ type: 'control', control: 'spoken-feedback', desired: true });
+    expect(parseVoiceCommand('connect distance sensors')).toMatchObject({ type: 'control', control: 'distance-sensors', desired: true });
   });
   it('operates visible choices and never turns an SOS request into an automatic alert', () => {
     expect(parseVoiceCommand('show people')).toMatchObject({ type: 'control', control: 'library-people' });

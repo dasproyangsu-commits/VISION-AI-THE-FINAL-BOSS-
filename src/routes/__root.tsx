@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { AuthProvider } from '@/components/auth-provider';
 import { SosProvider } from '@/components/sos-provider';
+import { DistanceSensorProvider } from '@/components/distance-sensor-provider';
 import { VoiceAssistantProvider } from '@/components/voice-assistant-provider';
 import { Toaster } from '@/components/ui/sonner';
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -132,7 +133,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <AuthProvider><SosProvider><VoiceAssistantProvider><Outlet /><Toaster /></VoiceAssistantProvider></SosProvider></AuthProvider>
+      <AuthProvider><SosProvider><DistanceSensorProvider><VoiceAssistantProvider><Outlet /><Toaster /></VoiceAssistantProvider></DistanceSensorProvider></SosProvider></AuthProvider>
     </QueryClientProvider>
   );
 }

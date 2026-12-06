@@ -76,10 +76,10 @@ export function parseVoiceCommand(input: string): VoiceCommand {
     return { type: 'control', control: `library-${choice}`, target: `show ${choice}` };
   }
 
-  const direct = text.match(/^(start|stop|enable|disable|refocus)\s+(.+)$/);
+  const direct = text.match(/^(start|stop|enable|disable|refocus|connect|disconnect)\s+(.+)$/);
   if (direct?.[1] && direct[2]) {
     if (direct[1] === 'refocus') return { type: 'control', control: 'refocus', target: 'refocus' };
-    const desired = direct[1] === 'start' || direct[1] === 'enable';
+    const desired = direct[1] === 'start' || direct[1] === 'enable' || direct[1] === 'connect';
     return { type: 'control', control: voiceControlId(direct[2]), target: direct[2], desired };
   }
 

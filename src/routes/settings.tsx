@@ -8,6 +8,8 @@ import { Switch } from '@/components/ui/switch';
 import { VisionShell } from '@/components/vision-shell';
 import { useAuth } from '@/components/auth-provider';
 import { usePersonal } from '@/hooks/use-personal';
+import { useDistanceSensors } from '@/components/distance-sensor-provider';
+import { formatDistance } from '@/lib/distance-sensors';
 import { supabase } from '@/integrations/supabase/client';
 import type { Tables } from '@/integrations/supabase/types';
 import { pageMeta } from '@/lib/visionaid';
@@ -40,6 +42,7 @@ function ProfileForm({profile}: {profile: Tables<'profiles'>}) {
 function Settings() {
   const {user} = useAuth();
   const personal = usePersonal();
+  const sensors = useDistanceSensors();
   const [install, setInstall] = useState<InstallEvent | null>(null);
   const [installed, setInstalled] = useState(false);
   const [installMessage, setInstallMessage] = useState('');
@@ -62,12 +65,21 @@ function Settings() {
         <div className="section-heading"><h2>Personal profile</h2></div>
         {user ? personal.isPending ? <p role="status">Loading your profile…</p> : personal.data ? <ProfileForm key={user.id} profile={personal.data.profile}/> : <div className="empty-state"><p>Your profile could not be loaded.</p><Button variant="outline" onClick={() => void personal.refetch()}>Try again</Button></div> : <div className="empty-state"><UserRound/><h2>Your own space.</h2><Button variant="glow" asChild><Link to="/auth">Sign in to manage your profile</Link></Button></div>}
         <div className="section-heading"><h2>On your home screen</h2></div><Button variant="outline" className="h-12" disabled={installed} onClick={() => void installApp()}><Download/>{installed ? 'App installed' : 'Add to home screen'}</Button><p role="status" className="safety-note">{installMessage}</p>
-        <div className="section-heading"><h2>Distance sensors</h2></div>
-        <div className="empty-state">
-          <Usb />
-          <h2>Distance sensors not connected</h2>
-          <p>USB pairing is awaiting your Arduino’s reading format. No left, center or right distances are available. Browser USB support varies by device; no approach-speed alerts are active.</p>
-        </div>
+        <div className="section-heading"><h2 id="distance-sensors-heading">Distance sensors</h2></div>
+        <section className="sensor-panel" data-connected={sensors.connected} aria-labelledby="distance-sensors-heading">
+          <div className="sensor-panel-heading">
+            <div><Usb aria-hidden="true" /><div><h3>Arduino three-sensor system</h3><p>USB serial · 9600 baud · Left, centre and right</p></div></div>
+            <Button variant={sensors.connected ? 'outline' : 'glow'} className="h-12" data-voice-control="distance-sensors" aria-pressed={sensors.connected} disabled={sensors.support !== 'supported' || sensors.connecting} onClick={() => void (sensors.connected ? sensors.disconnect() : sensors.connect())}>
+              <Usb />{sensors.connecting ? 'Opening USB chooser…' : sensors.connected ? 'Disconnect sensors' : 'Connect distance sensors'}
+            </Button>
+          </div>
+          <div className="sensor-readings" aria-label="Latest distance readings">
+            {(['left', 'center', 'right'] as const).map(side => <div className="sensor-reading" key={side}><span>{side === 'center' ? 'Centre' : side}</span><strong>{formatDistance(sensors.reading?.[side])}</strong></div>)}
+          </div>
+          <p role="status" aria-live="polite">{sensors.status}</p>
+          {sensors.reading && <p>Last reading {new Date(sensors.reading.receivedAt).toLocaleTimeString()}. Distances are in centimetres; “No object” means that sensor did not return a valid reading.</p>}
+          <p>Upload the supplied three-sensor sketch, connect the Arduino by USB, then select its serial device. Keep other serial monitor apps closed. These readings are informational only: they do not confirm a safe route, identify obstacles, measure approach speed, or trigger SOS.</p>
+        </section>
         <div className="section-heading"><h2>Privacy & safety</h2></div><Button variant="ghost" asChild><Link to="/privacy"><ShieldCheck/>Privacy & safety</Link></Button>
       </div>
     </VisionShell>

@@ -1,11 +1,12 @@
 # VISIONAID-AI
-- [ ] Add app-wide VISION AI ACTIVATE voice navigation and control toggles, including the welcome screen.
-- [ ] Auto-start SOS movement monitoring for signed-in users while preserving explicit permissions and the user's stop choice.
+- [x] Add app-wide VISION AI ACTIVATE voice navigation and control toggles, including the welcome screen.
+- [x] Auto-start SOS movement monitoring for signed-in users while preserving explicit permissions and the user's stop choice.
 - [x] Add full-screen welcome with animated eye, moving stars, radiant white Continue, and accessible sound/read-aloud controls.
-- [ ] Match SOS reference and verify manual/sudden-movement private same-account alerts on two open devices.
-- [ ] Finish camera access, live object detection, on-demand reading and spoken answers.
-- [ ] Finish profile preferences and home-screen assets.
-- [ ] Add manual SOS location sharing with honest emergency limitations.
-- [ ] Verify signed-in profiles, library, instructions, AI and desktop/mobile screens.
-- [ ] Connect USB distance readings using supplied Arduino L/C/R protocol at 9600 baud; verify parser and unsupported-device states. Physical hardware verification requires a connected device.
+- [x] Match SOS reference and verify manual private same-account alerts on two open devices.
+- [x] Finish camera access, movement-activated live object detection, short descriptions, on-demand reading and spoken answers.
+- [x] Finish profile preferences and home-screen assets.
+- [x] Add manual SOS location sharing with honest emergency limitations.
+- [x] Verify signed-in profiles, library, instructions, AI answers and desktop/mobile screens.
+- [x] Connect USB distance readings using the supplied Arduino L/C/R protocol at 9600 baud; verify parser, live display, disconnection and unsupported-device states.
+- [ ] Verify the physical Arduino, camera, microphone and phone movement sensors — requires connected hardware.
 - [ ] Native power-button/fall triggers and caregiver push alerts — require a native app and notification delivery setup.

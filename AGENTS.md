@@ -35,3 +35,4 @@ use the editor.
 - Keep profile speech preferences in the account profile, and use them for automatic narration while keeping explicit Read aloud actions available.
 - SOS saves fresh device coordinates through authenticated server functions with server-derived ownership and private same-account Realtime subscriptions; movement monitoring needs explicit sensor/location consent, runs only in the visible browser, and never claims confirmed receipt, fall detection, background monitoring, or native power-button access.
 - Render first-visit onboarding as an unframed full-screen view in the shared shell with its own acknowledgement key; keep normal navigation hidden until it is dismissed.
+- Keep Arduino distance sensing browser-only over Web Serial using the supplied sketch's protocol; present readings as informational, never as safe-route, approach-speed, or emergency detection.
