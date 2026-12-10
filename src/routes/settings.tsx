@@ -9,7 +9,7 @@ import { VisionShell } from '@/components/vision-shell';
 import { useAuth } from '@/components/auth-provider';
 import { usePersonal } from '@/hooks/use-personal';
 import { useDistanceSensors } from '@/components/distance-sensor-provider';
-import { formatDistance } from '@/lib/distance-sensors';
+import { formatDistance, summarizeSensorReadings } from '@/lib/distance-sensors';
 import { supabase } from '@/integrations/supabase/client';
 import type { Tables } from '@/integrations/supabase/types';
 import { pageMeta } from '@/lib/visionaid';
@@ -46,6 +46,8 @@ function Settings() {
   const [install, setInstall] = useState<InstallEvent | null>(null);
   const [installed, setInstalled] = useState(false);
   const [installMessage, setInstallMessage] = useState('');
+  const [diagnosticsNow, setDiagnosticsNow] = useState(Date.now());
+  const sensorDiagnostics = summarizeSensorReadings(sensors.recentReadings, diagnosticsNow);
   useEffect(() => {
     setInstalled(window.matchMedia('(display-mode: standalone)').matches);
     const available = (e: Event) => {e.preventDefault();setInstall(e as InstallEvent);};
@@ -53,6 +55,11 @@ function Settings() {
     window.addEventListener('beforeinstallprompt', available); window.addEventListener('appinstalled', complete);
     return () => {window.removeEventListener('beforeinstallprompt', available);window.removeEventListener('appinstalled', complete);};
   }, []);
+  useEffect(() => {
+    if (!sensors.connected) return;
+    const timer = window.setInterval(() => setDiagnosticsNow(Date.now()), 500);
+    return () => window.clearInterval(timer);
+  }, [sensors.connected]);
   async function installApp() {
     if (!install) {setInstallMessage('Use your browser’s Add to Home Screen option if available.');return;}
     try {await install.prompt();const result = await install.userChoice;setInstallMessage(result.outcome === 'accepted' ? 'Installation requested.' : 'Installation cancelled.');setInstall(null);}catch {setInstallMessage('Installation is unavailable in this browser.');}
@@ -78,6 +85,14 @@ function Settings() {
           </div>
           <p role="status" aria-live="polite">{sensors.status}</p>
           {sensors.reading && <p>Last reading {new Date(sensors.reading.receivedAt).toLocaleTimeString()}. Distances are in centimetres; “No object” means that sensor did not return a valid reading.</p>}
+          {sensors.connected && <div>
+            <p>{sensorDiagnostics.isStale ? 'Readings are delayed or stopped. Check the USB connection and Arduino sketch.' : `Live stream: ${sensorDiagnostics.readingsPerSecond} readings/second · ${sensorDiagnostics.sampleCount} recent samples`}</p>
+            {(['left', 'center', 'right'] as const).map(side => {
+              const stats = sensorDiagnostics.sensors[side];
+              return <p key={side}>{side === 'center' ? 'Centre' : side}: object detected in {stats.detectionPercent}% of readings ({stats.detectedCount}/{sensorDiagnostics.sampleCount}); range {stats.minimumCm === null ? '—' : `${stats.minimumCm}–${stats.maximumCm} cm`}, average {stats.averageCm === null ? '—' : `${stats.averageCm} cm`}.</p>;
+            })}
+            <p>Recent response rate is a connectivity indicator only; it does not calibrate sensor accuracy.</p>
+          </div>}
           <p>Upload the supplied three-sensor sketch, connect the Arduino by USB, then select its serial device. Keep other serial monitor apps closed. These readings are informational only: they do not confirm a safe route, identify obstacles, measure approach speed, or trigger SOS.</p>
         </section>
         <div className="section-heading"><h2>Privacy & safety</h2></div><Button variant="ghost" asChild><Link to="/privacy"><ShieldCheck/>Privacy & safety</Link></Button>

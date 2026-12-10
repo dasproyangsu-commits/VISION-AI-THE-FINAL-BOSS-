@@ -11,6 +11,53 @@ export interface DistanceReading {
   receivedAt: number;
 }
 
+export interface SensorDiagnostics {
+  sampleCount: number;
+  readingsPerSecond: number;
+  isStale: boolean;
+  sensors: Record<'left' | 'center' | 'right', {
+    detectedCount: number;
+    noObjectCount: number;
+    detectionPercent: number;
+    minimumCm: number | null;
+    maximumCm: number | null;
+    averageCm: number | null;
+  }>;
+}
+
+/** Summarizes recent wire readings; this is a connectivity check, not sensor calibration. */
+export function summarizeSensorReadings(
+  readings: readonly DistanceReading[],
+  now = Date.now(),
+  staleAfterMs = 2500,
+): SensorDiagnostics {
+  const window = readings.slice(-60);
+  const first = window[0];
+  const last = window.at(-1);
+  const durationSeconds = first && last ? Math.max(0, (last.receivedAt - first.receivedAt) / 1000) : 0;
+  const sensors = {} as SensorDiagnostics['sensors'];
+
+  for (const side of ['left', 'center', 'right'] as const) {
+    const values = window.map(reading => reading[side]);
+    const detected = values.filter((value): value is number => value !== null);
+    sensors[side] = {
+      detectedCount: detected.length,
+      noObjectCount: values.length - detected.length,
+      detectionPercent: values.length ? Math.round((detected.length / values.length) * 100) : 0,
+      minimumCm: detected.length ? Math.min(...detected) : null,
+      maximumCm: detected.length ? Math.max(...detected) : null,
+      averageCm: detected.length ? Math.round(detected.reduce((sum, value) => sum + value, 0) / detected.length) : null,
+    };
+  }
+
+  return {
+    sampleCount: window.length,
+    readingsPerSecond: durationSeconds > 0 ? Math.round(((window.length - 1) / durationSeconds) * 10) / 10 : 0,
+    isStale: !last || now - last.receivedAt > staleAfterMs,
+    sensors,
+  };
+}
+
 function parseDistance(value: string): DistanceValue | undefined {
   if (value === 'NO_OBJECT_AVAILABLE') return null;
   if (!/^\d+$/.test(value)) return undefined;
