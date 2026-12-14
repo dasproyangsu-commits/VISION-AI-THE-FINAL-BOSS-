@@ -62,7 +62,7 @@ function parseDistance(value: string): DistanceValue | undefined {
   if (value === 'NO_OBJECT_AVAILABLE') return null;
   if (!/^\d+$/.test(value)) return undefined;
   const distance = Number(value);
-  return Number.isInteger(distance) && distance >= DISTANCE_MIN_CM && distance <= DISTANCE_MAX_CM
+  return Number.isFinite(distance) && distance >= DISTANCE_MIN_CM && distance <= DISTANCE_MAX_CM
     ? distance
     : undefined;
 }
