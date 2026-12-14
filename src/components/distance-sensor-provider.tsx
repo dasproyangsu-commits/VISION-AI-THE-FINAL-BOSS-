@@ -155,10 +155,17 @@ export function DistanceSensorProvider({ children }: { children: ReactNode }) {
       if (mounted.current && generation.current === currentGeneration) {
         setConnected(false);
         setReading(null);
-        const cancelled = error instanceof DOMException && error.name === 'NotFoundError';
-        setStatus(cancelled
-          ? 'No USB device was selected. Your sensors remain disconnected.'
-          : 'Could not open the Arduino. Check the USB cable, close other serial monitor apps, and try again.');
+        const errorName = error instanceof DOMException ? error.name : error instanceof Error ? error.name : 'UnknownError';
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        const detail = errorMessage ? `: ${errorMessage}` : '';
+        const hint = errorName === 'NotFoundError'
+          ? 'No USB device was selected.'
+          : errorName === 'NotAllowedError' || errorName === 'SecurityError'
+            ? 'The browser blocked USB access. Use Chrome or Edge on HTTPS/localhost and allow the device permission.'
+            : errorName === 'NetworkError'
+              ? 'The port is busy or could not be opened. Close Arduino IDE Serial Monitor/Plotter and any other app using the port.'
+              : 'Check the USB data cable, board connection and USB permission; close other serial monitor apps.';
+        setStatus(`${hint} [${errorName}]${detail}`);
       }
     } finally {
       if (mounted.current && generation.current === currentGeneration) setConnecting(false);
