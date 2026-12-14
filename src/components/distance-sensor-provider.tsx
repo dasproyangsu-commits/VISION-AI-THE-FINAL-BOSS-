@@ -23,6 +23,7 @@ interface DistanceSensorState {
   connected: boolean;
   connecting: boolean;
   reading: DistanceReading | null;
+  recentReadings: DistanceReading[];
   status: string;
   connect: () => Promise<void>;
   disconnect: () => Promise<void>;
@@ -35,6 +36,7 @@ export function DistanceSensorProvider({ children }: { children: ReactNode }) {
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [reading, setReading] = useState<DistanceReading | null>(null);
+  const [recentReadings, setRecentReadings] = useState<DistanceReading[]>([]);
   const [status, setStatus] = useState('Connect your Arduino to receive left, centre and right distances.');
   const portRef = useRef<ArduinoSerialPort | null>(null);
   const readerRef = useRef<ReadableStreamDefaultReader<Uint8Array> | null>(null);
@@ -50,6 +52,7 @@ export function DistanceSensorProvider({ children }: { children: ReactNode }) {
     const parser = createDistanceReadingParser(next => {
       if (mounted.current && generation.current === currentGeneration) {
         setReading(next);
+        setRecentReadings(previous => [...previous.slice(-59), next]);
         setStatus('Live distance readings · 9600 baud');
       }
     });
@@ -83,6 +86,7 @@ export function DistanceSensorProvider({ children }: { children: ReactNode }) {
       setConnected(false);
       setConnecting(false);
       setReading(null);
+      setRecentReadings([]);
       setStatus('Distance sensors disconnected.');
     }
   }, []);
@@ -93,6 +97,7 @@ export function DistanceSensorProvider({ children }: { children: ReactNode }) {
     const currentGeneration = ++generation.current;
     setConnecting(true);
     setReading(null);
+    setRecentReadings([]);
     setStatus('Choose your Arduino USB serial device…');
     let port: ArduinoSerialPort | null = null;
     try {
@@ -112,6 +117,7 @@ export function DistanceSensorProvider({ children }: { children: ReactNode }) {
             portRef.current = null;
             setConnected(false);
             setReading(null);
+            setRecentReadings([]);
             setStatus('The USB connection closed. Reconnect the distance sensors to continue.');
           }
           await port?.close().catch(() => undefined);
@@ -121,6 +127,7 @@ export function DistanceSensorProvider({ children }: { children: ReactNode }) {
             portRef.current = null;
             setConnected(false);
             setReading(null);
+            setRecentReadings([]);
             setStatus('The sensor connection was interrupted. Check the USB cable and reconnect.');
           }
           await port?.close().catch(() => undefined);
@@ -157,6 +164,7 @@ export function DistanceSensorProvider({ children }: { children: ReactNode }) {
       setConnected(false);
       setConnecting(false);
       setReading(null);
+      setRecentReadings([]);
       setStatus('Arduino unplugged. Reconnect the USB cable and select the device again.');
     }
     serial.addEventListener('disconnect', onDisconnect);
@@ -180,7 +188,7 @@ export function DistanceSensorProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  return <DistanceSensorContext.Provider value={{ support, connected, connecting, reading, status, connect, disconnect }}>
+  return <DistanceSensorContext.Provider value={{ support, connected, connecting, reading, recentReadings, status, connect, disconnect }}>
     {children}
   </DistanceSensorContext.Provider>;
 }

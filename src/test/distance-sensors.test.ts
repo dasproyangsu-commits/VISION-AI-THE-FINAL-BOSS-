@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createDistanceReadingParser, formatDistance, parseDistanceReadingLine } from '@/lib/distance-sensors';
+import { createDistanceReadingParser, formatDistance, parseDistanceReadingLine, summarizeSensorReadings } from '@/lib/distance-sensors';
 
 describe('Arduino three-sensor readings', () => {
   it('parses the supplied L,C,R protocol at concrete centimetre values', () => {
@@ -27,5 +27,28 @@ describe('Arduino three-sensor readings', () => {
     expect(parseDistanceReadingLine('L:1,C:20,R:30')).toBeUndefined();
     expect(parseDistanceReadingLine('L:10,C:301,R:30')).toBeUndefined();
     expect(parseDistanceReadingLine('not a reading')).toBeUndefined();
+  });
+
+  it('summarizes sample rate and per-sensor response over recent readings', () => {
+    const readings = [
+      { left: 10, center: null, right: 30, receivedAt: 1000 },
+      { left: 20, center: 40, right: null, receivedAt: 2000 },
+      { left: 30, center: 60, right: 50, receivedAt: 3000 },
+    ];
+    expect(summarizeSensorReadings(readings, 3500)).toEqual({
+      sampleCount: 3,
+      readingsPerSecond: 1,
+      isStale: false,
+      sensors: {
+        left: { detectedCount: 3, noObjectCount: 0, detectionPercent: 100, minimumCm: 10, maximumCm: 30, averageCm: 20 },
+        center: { detectedCount: 2, noObjectCount: 1, detectionPercent: 67, minimumCm: 40, maximumCm: 60, averageCm: 50 },
+        right: { detectedCount: 2, noObjectCount: 1, detectionPercent: 67, minimumCm: 30, maximumCm: 50, averageCm: 40 },
+      },
+    });
+  });
+
+  it('reports an empty or delayed stream as stale without inventing a sample rate', () => {
+    expect(summarizeSensorReadings([], 5000)).toMatchObject({ sampleCount: 0, readingsPerSecond: 0, isStale: true });
+    expect(summarizeSensorReadings([{ left: null, center: null, right: null, receivedAt: 1000 }], 4000).isStale).toBe(true);
   });
 });
