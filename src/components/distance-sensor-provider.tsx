@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { serial as webUsbSerial } from 'web-serial-polyfill';
 import { createDistanceReadingParser, DISTANCE_BAUD_RATE, type DistanceReading } from '@/lib/distance-sensors';
 
 interface ArduinoSerialPort {
@@ -11,12 +12,23 @@ interface ArduinoSerialManager extends EventTarget {
   requestPort(): Promise<ArduinoSerialPort>;
 }
 
+interface ArduinoSerialRequester {
+  requestPort(): Promise<ArduinoSerialPort>;
+}
+
 interface SerialDisconnectEvent extends Event {
   port: ArduinoSerialPort;
 }
 
-type SerialNavigator = Navigator & { serial?: ArduinoSerialManager };
+type SerialNavigator = Navigator & { serial?: ArduinoSerialManager; usb?: unknown };
 type SupportState = 'checking' | 'supported' | 'unsupported';
+
+function getSerialAccess() {
+  const browser = navigator as SerialNavigator;
+  if (browser.serial) return { manager: browser.serial as ArduinoSerialRequester, transport: 'web-serial' as const };
+  if (browser.usb) return { manager: webUsbSerial as unknown as ArduinoSerialRequester, transport: 'webusb-polyfill' as const };
+  return undefined;
+}
 
 interface DistanceSensorState {
   support: SupportState;
@@ -92,16 +104,18 @@ export function DistanceSensorProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const connect = useCallback(async () => {
-    const serial = (navigator as SerialNavigator).serial;
-    if (!serial || connecting || connected) return;
+    const access = getSerialAccess();
+    if (!access || connecting || connected) return;
     const currentGeneration = ++generation.current;
     setConnecting(true);
     setReading(null);
     setRecentReadings([]);
-    setStatus('Choose your Arduino USB serial device…');
+    setStatus(access.transport === 'webusb-polyfill'
+      ? 'Choose an accessible Arduino CDC USB device. Android support depends on its USB serial chip.'
+      : 'Choose your Arduino USB serial device…');
     let port: ArduinoSerialPort | null = null;
     try {
-      port = await serial.requestPort();
+      port = await access.manager.requestPort();
       if (!mounted.current || generation.current !== currentGeneration) return;
       portRef.current = port;
       await port.open({ baudRate: DISTANCE_BAUD_RATE });
@@ -110,7 +124,9 @@ export function DistanceSensorProvider({ children }: { children: ReactNode }) {
         return;
       }
       setConnected(true);
-      setStatus('Arduino connected. Waiting for sensor readings…');
+      setStatus(access.transport === 'webusb-polyfill'
+        ? 'Arduino connected through browser USB. Waiting for sensor readings…'
+        : 'Arduino connected. Waiting for sensor readings…');
       const loop = readPort(port, currentGeneration)
         .then(async () => {
           if (generation.current === currentGeneration && portRef.current === port) {
@@ -150,12 +166,17 @@ export function DistanceSensorProvider({ children }: { children: ReactNode }) {
   }, [connected, connecting, readPort]);
 
   useEffect(() => {
-    const serial = (navigator as SerialNavigator).serial;
-    setSupport(serial ? 'supported' : 'unsupported');
-    if (!serial) {
-      setStatus('USB serial connection is not supported by this browser or device.');
+    const access = getSerialAccess();
+    setSupport(access ? 'supported' : 'unsupported');
+    if (!access) {
+      setStatus('USB serial is unavailable here. On Android, use a browser that supports WebUSB and an accessible CDC USB serial device.');
       return;
     }
+    if (access.transport === 'webusb-polyfill') {
+      setStatus('Android USB serial compatibility is available for CDC devices. Adapter and phone support may vary.');
+      return;
+    }
+    const serial = access.manager as ArduinoSerialManager;
     function onDisconnect(event: Event) {
       const disconnectedPort = (event as SerialDisconnectEvent).port;
       if (portRef.current !== disconnectedPort) return;
