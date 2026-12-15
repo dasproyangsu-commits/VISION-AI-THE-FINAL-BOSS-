@@ -22,7 +22,7 @@ export function WelcomeScreen({ signedIn, soundEnabled, toggleSound, onContinue 
     </header>
     <main id="main-content" className="welcome-content" aria-labelledby="welcome-title">
       <p className="welcome-kicker">Welcome to</p>
-      <img id="welcome-title" className="welcome-logo" src="/visionaid-logo.svg" alt="Vision Aid AI" />
+      <img id="welcome-title" src="/visionaid-logo.svg" alt="Vision Aid AI" style={{ width: "min(100%, 340px)", height: "auto", display: "block", margin: "0 auto" }} />
       <h2>Your world,<br /><span className="text-gold">within reach.</span></h2>
       <p className="welcome-tagline">A little support. A little more independence.</p>
     </main>
