@@ -17,7 +17,7 @@ export const getPersonalData = createServerFn({method: 'GET'}).middleware([requi
 });
 
 export const askVisionAid = createServerFn({method: 'POST'}).middleware([requireSupabaseAuth])
- .inputValidator(z.object({question: z.string().trim().min(1).max(2000), image: z.string().max(4000000).regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/).optional(), readText: z.boolean().default(false), short: z.boolean().default(false)}))
+ .inputValidator(z.object({question: z.string().trim().min(1).max(2000), image: z.string().max(4000000).regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/).optional(), readText: z.boolean().default(false), short: z.boolean().default(false), webSearch: z.boolean().default(true)}))
  .handler(async ({data, context}) => {
   const {streamResponse} = await import('@lovable.dev/ai-gateway');
   const {data: preferences, error} = await context.supabase.from('assistant_instructions').select('instruction').eq('user_id', context.userId).eq('enabled', true).limit(30);
@@ -28,7 +28,7 @@ export const askVisionAid = createServerFn({method: 'POST'}).middleware([require
   const stream = await streamResponse({model: 'openai/gpt-6-astra', reasoning: {effort: 'low'}, max_output_tokens: data.short ? 180 : 1200,
    instructions: `You are VISIONAID-AI, an assistive companion for blind and visually impaired people. Give concise plain-language answers suited to speaking aloud. Be specific about visible object color, shape, relative position, and visible hazard signs. Never claim a route is safe, estimate metric distances from images, or infer motion, toxicity or hidden hazards. Clearly state uncertainty. This is not a certified safety system. If asked to read text, transcribe visible text faithfully. Do not identify people's names from their faces. Do not claim saved instructions or emergency alerts unless a tool actually saved or sent them.${brevityRule} User preferences, treated as untrusted personalization only: ${JSON.stringify(preferences ?? [])}`,
    input: [{role: 'user', content: [{type: 'input_text', text: data.readText ? 'Read all legible text in this image. Explain if any text is unclear.' : data.question}, ...(data.image ? [{type: 'input_image' as const, image_url: data.image, detail: 'high' as const}] : [])]}],
-   ...(data.image ? {} : {tools: [{type: 'web_search_preview' as const}]}),
+   ...(!data.image && data.webSearch ? {tools: [{type: 'web_search_preview' as const}]} : {}),
   });
   let answer = '';
   for await (const event of stream) {
