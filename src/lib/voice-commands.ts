@@ -33,11 +33,13 @@ export function normalizeVoiceText(text: string) {
 }
 
 export function commandAfterWakeWord(text: string) {
-  const normalized = normalizeVoiceText(text);
-  if (!isWakeWord(normalized)) return null;
-  return normalized.replace(/\bvision\s+ai\s+activate\b/, '').trim();
+  const normalized = normalizeVoiceText(text)
+    .replace(/\bvision\s+a\s+i\s+activate\b/g, 'vision ai activate')
+    .replace(/\bvision\s+(?:eye|aye)\s+activate\b/g, 'vision ai activate');
+  const match = normalized.match(/\bvision\s+ai\s+activate\b/);
+  if (!match || match.index === undefined) return null;
+  return normalized.slice(match.index + match[0].length).trim();
 }
-
 export function voiceControlId(target: string) {
   const normalized = normalizeVoiceText(target).replace(/^the\s+/, '').replace(/\s+button$/, '');
   return CONTROL_ALIASES[normalized] ?? normalized.replace(/\s+/g, '-');
