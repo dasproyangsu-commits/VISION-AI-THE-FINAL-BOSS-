@@ -47,34 +47,17 @@ export function useSpeech(onTranscript: (text: string) => void) {
 
   async function getPreferredMicrophone() {
     if (!navigator.mediaDevices?.getUserMedia) return null;
-    const constraints: MediaTrackConstraints = {
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-    };
-    const initial = await navigator.mediaDevices.getUserMedia({ audio: constraints });
-    try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const builtIn = devices.find(device =>
-        device.kind === 'audioinput' &&
-        device.deviceId !== 'default' &&
-        /built.?in|internal|phone|primary mic/i.test(device.label),
-      );
-      if (!builtIn) {
-        return { stream: initial, label: initial.getAudioTracks()[0]?.label || 'default microphone' };
-      }
-      const currentId = initial.getAudioTracks()[0]?.getSettings().deviceId;
-      if (currentId === builtIn.deviceId) {
-        return { stream: initial, label: builtIn.label || 'phone microphone' };
-      }
-      initial.getTracks().forEach(track => track.stop());
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { ...constraints, deviceId: { exact: builtIn.deviceId } },
-      });
-      return { stream, label: builtIn.label || 'phone microphone' };
-    } catch {
-      return { stream: initial, label: initial.getAudioTracks()[0]?.label || 'default microphone' };
-    }
+    // Use the operating system's current default input. Android normally routes
+    // this to a connected wired/Bluetooth headset microphone when selected.
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+    const track = stream.getAudioTracks()[0];
+    return { stream, label: track?.label || 'default microphone' };
   }
 
   function createRecognition(
