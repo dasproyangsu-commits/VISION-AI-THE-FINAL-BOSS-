@@ -11,10 +11,16 @@ export function normalizeKnownItemKind(kind: string | null | undefined): 'object
 }
 
 export function isWakeWord(text: string) {
-  const normalized = text.toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-  return normalized.includes(WAKE_WORD);
-}
-export function speak(text: string) {
+  const normalized = text.toUpperCase()
+    .replace(/[^A-Z0-9 ]/g, ' ')
+    .replace(/\bA\s+I\b/g, 'AI')
+    .replace(/\bVISION\s+(?:EYE|AYE)\s+ACTIVATE\b/g, WAKE_WORD)
+    .replace(/\s+/g, ' ')
+    .trim();
+  return normalized.split(' ').some((_, index, words) =>
+    words.slice(index, index + 3).join(' ') === WAKE_WORD
+  );
+}export function speak(text: string) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
