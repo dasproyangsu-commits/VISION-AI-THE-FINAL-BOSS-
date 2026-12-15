@@ -64,7 +64,7 @@ function Guidance() {
 
   const compareKnownObjects = useCallback(async () => {
     const video = camera.video.current;
-    if (!user || !camera.active || !video || !knownObjects.length || objectMatchRunning.current) return;
+    if (!user || !camera.active || !video || !knownObjects.length || busyRef.current || objectMatchRunning.current) return;
     objectMatchRunning.current = true;
     try {
       const comparison = await createKnownObjectComparisonImage(video, knownObjects);
@@ -104,17 +104,16 @@ function Guidance() {
   }, [analyze, busy, camera.active, camera.movementCount, camera.movementDetected, user]);
 
   useEffect(() => {
-    if (!user || !camera.active || !knownObjects.length) return;
+    if (!user || !camera.active || !camera.movementDetected || !knownObjects.length) return;
     const timer = window.setInterval(() => {
-      const visibleObject = detectionsRef.current.some(detection => detection.class !== 'person' && detection.score >= 0.55);
       const video = camera.video.current;
-      if (!visibleObject || !video || video.readyState < 2 || busyRef.current || objectMatchRunning.current) return;
+      if (!video || video.readyState < 2 || busyRef.current || objectMatchRunning.current) return;
       if (Date.now() - lastObjectMatchAt.current < 12000) return;
       lastObjectMatchAt.current = Date.now();
       void compareKnownObjects();
     }, 4000);
     return () => window.clearInterval(timer);
-  }, [user, camera.active, camera.video, knownObjects, compareKnownObjects]);
+  }, [user, camera.active, camera.movementDetected, camera.video, knownObjects, compareKnownObjects]);
   useEffect(() => {
     if (!camera.active) { lastAutoDescribe.current = 0; lastSpoken.current = ''; }
   }, [camera.active]);
@@ -153,7 +152,7 @@ function Guidance() {
         {user && <form className="form-stack mt-6 max-w-2xl" onSubmit={e => {e.preventDefault();void analyze(false, question, true);}}><label className="field">Question about this image<input value={question} maxLength={2000} required onChange={e => setQuestion(e.target.value)}/></label><Button className="w-fit h-12" variant="outline" disabled={busy || (!camera.active && !photo)}>Ask about image</Button></form>}
         {busy && <p role="status" className="safety-note">Reading the image…</p>}
         {answer && <div className="result-band" aria-live="polite"><p>{answer}</p><Button variant="ghost" onClick={() => speak(answer)}><Volume2/>Read aloud</Button></div>}
-        <p className="safety-note">Movement automatically starts on-device detection and short AI descriptions. When a saved object is visible, its reference photo and a live camera frame are combined and sent to the signed-in vision service for comparison; this uses internet data. Matches are suggestions, not guarantees. People are detected and described, not identified by name.</p>
+        <p className="safety-note">Movement automatically starts on-device detection and short AI descriptions. After movement is sensed, up to four recent saved object reference photos are compared with live camera frames through the signed-in vision service; this uses internet data. Matches are suggestions, not guarantees. People are detected and described, not identified by name.</p>
       </div>
     </VisionShell>
   );
