@@ -61,11 +61,25 @@ export function DistanceSensorProvider({ children }: { children: ReactNode }) {
     const reader = port.readable.getReader();
     readerRef.current = reader;
     const decoder = new TextDecoder();
+    let validReadingReceived = false;
+    let noDataTimer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
+      if (mounted.current && generation.current === currentGeneration && !validReadingReceived) {
+        setStatus('USB connected, but no sensor readings arrived. Check that the Arduino sketch sends L, C and R values at 9600 baud.');
+      }
+    }, 5000);
     const parser = createDistanceReadingParser(next => {
       if (mounted.current && generation.current === currentGeneration) {
+        validReadingReceived = true;
+        if (noDataTimer) clearTimeout(noDataTimer);
         setReading(next);
         setRecentReadings(previous => [...previous.slice(-59), next]);
         setStatus('Live distance readings · 9600 baud');
+      }
+    }, () => {
+      if (noDataTimer) clearTimeout(noDataTimer);
+      noDataTimer = undefined;
+      if (mounted.current && generation.current === currentGeneration && !validReadingReceived) {
+        setStatus('USB data arrived, but did not match the expected L:left,C:center,R:right serial format. Check the Arduino sketch output.');
       }
     });
 
@@ -78,6 +92,7 @@ export function DistanceSensorProvider({ children }: { children: ReactNode }) {
       parser.push(decoder.decode());
       parser.finish();
     } finally {
+      if (noDataTimer) clearTimeout(noDataTimer);
       parser.reset();
       if (readerRef.current === reader) readerRef.current = null;
       reader.releaseLock();
@@ -226,3 +241,4 @@ export function useDistanceSensors() {
   if (!context) throw new Error('Distance sensor controls need the distance sensor provider.');
   return context;
 }
+
