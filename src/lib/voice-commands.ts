@@ -75,7 +75,7 @@ export function parseVoiceCommand(input: string): VoiceCommand {
 
   if (/^show\s+(?:all|objects|people)$/.test(text)) {
     const choice = text.split(' ')[1] ?? 'all';
-    return { type: 'control', control: \`library-\${choice}\`, target: \`show \${choice}\` };
+    return { type: 'control', control: 'library-' + choice, target: 'show ' + choice };
   }
 
   const direct = text.match(/^(start|stop|enable|disable|refocus|connect|disconnect)\s+(.+)$/);
