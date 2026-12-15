@@ -49,7 +49,7 @@ function Guidance() {
     [personal.data?.items],
   );
   const analyze = useCallback(async (readText = false, request = question, short = false, imageOverride?: string) => {
-    if (!user || busy) return;
+    if (!user || busy || objectMatchRunning.current) return;
     setBusy(true); setAnswer('');
     try {
       const image = imageOverride ?? (camera.active && camera.video.current ? captureFrame(camera.video.current) : photo);
