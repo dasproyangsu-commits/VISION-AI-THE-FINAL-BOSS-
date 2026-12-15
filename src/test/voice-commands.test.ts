@@ -6,6 +6,9 @@ describe('Global voice assistant commands', () => {
     expect(commandAfterWakeWord('open settings')).toBeNull();
     expect(commandAfterWakeWord('Vision AI Activate, open settings')).toBe('open settings');
     expect(commandAfterWakeWord('VISION AI ACTIVATE!')).toBe('');
+    expect(commandAfterWakeWord('Vision I Activate, what is photosynthesis?')).toBe('what is photosynthesis');
+    expect(commandAfterWakeWord('Vision eye activate, open camera')).toBe('open camera');
+    expect(commandAfterWakeWord('I think vision is useful')).toBeNull();
   });
   it('keeps the follow-up command window short', () => {
     expect(VOICE_WAKE_WINDOW_MS).toBe(15000);
