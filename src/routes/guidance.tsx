@@ -14,7 +14,7 @@ import { identifyFamiliarFaces } from '@/lib/face-recognition';
 import { pageMeta, speak } from '@/lib/visionaid';
 
 const AUTO_DESCRIPTION_COOLDOWN_MS = 9000;
-const SHORT_SCENE_PROMPT = 'Briefly name the main visible objects, their positions, and any clear warning sign in one or two short sentences.';
+const SHORT_SCENE_PROMPT = 'Briefly describe the visible scene in one or two short sentences. Check specifically for stairs or steps, changes in floor level, doorways, and open or closed doors, as well as the main objects and any clear warning sign. Mention only features that are visibly supported; say when the view is unclear. Do not infer a safe path.';
 
 export const Route = createFileRoute('/guidance')({
   head: () => pageMeta('Live guidance', 'Movement-activated live object detection, short spoken descriptions, and text reading.'),
@@ -137,3 +137,4 @@ function Guidance() {
     </VisionShell>
   );
 }
+
