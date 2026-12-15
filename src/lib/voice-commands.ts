@@ -33,8 +33,9 @@ export function normalizeVoiceText(text: string) {
 }
 
 export function commandAfterWakeWord(text: string) {
-  if (!isWakeWord(text)) return null;
-  return text.replace(/vision\s+ai\s+activate/ig, '').replace(/^[\s,.!?]+/, '').trim();
+  const normalized = normalizeVoiceText(text);
+  if (!isWakeWord(normalized)) return null;
+  return normalized.replace(/\bvision\s+ai\s+activate\b/, '').trim();
 }
 
 export function voiceControlId(target: string) {
@@ -96,3 +97,4 @@ export function parseVoiceCommand(input: string): VoiceCommand {
 
   return { type: 'question', question: original.replace(/^ask\s+/i, '').trim() };
 }
+
