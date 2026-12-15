@@ -120,7 +120,10 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    if (location.pathname === '/guidance') {
+    // Route only questions that clearly refer to the live camera through image analysis.
+    // General knowledge questions must use the free text-answer path, even on the guidance screen.
+    const asksAboutLiveView = /\b(?:camera|image|photo|picture|scene|surroundings|in front of me|around me|what do you see|read (?:the )?text|text in (?:this|the) (?:image|photo|picture))\b/i.test(command.question);
+    if (location.pathname === '/guidance' && asksAboutLiveView) {
       window.dispatchEvent(new CustomEvent('visionaid:voice-question', { detail: command.question }));
       setStatus('Asking about the current camera view…');
       return;
