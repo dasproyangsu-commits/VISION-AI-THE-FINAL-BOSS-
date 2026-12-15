@@ -44,6 +44,7 @@ interface KnownFacePhoto {
 interface FaceVector extends FaceDescriptorCandidate {}
 
 let humanPromise: Promise<InstanceType<(typeof import('@vladmandic/human'))['Human']>> | undefined;
+const knownFaceVectors = new Map<string, Promise<FaceVector | undefined>>();
 
 async function getHuman() {
   if (!humanPromise) {
@@ -94,6 +95,30 @@ async function imageInput(source: HTMLVideoElement | string): Promise<HTMLVideoE
   return typeof source === 'string' ? loadImage(source) : source;
 }
 
+function getKnownFaceVector(person: KnownFacePhoto, human: Awaited<ReturnType<typeof getHuman>>) {
+  const key = `${person.id}:${person.imageUrl}`;
+  let vector = knownFaceVectors.get(key);
+  if (!vector) {
+    vector = (async () => {
+      try {
+        const result = await human.detect(await loadImage(person.imageUrl));
+        const face = result.face.length === 1 ? result.face[0] : undefined;
+        return face && face.score >= 0.65 && face.embedding?.length
+          ? { id: person.id, name: person.name, descriptor: face.embedding }
+          : undefined;
+      } catch {
+        return undefined;
+      }
+    })();
+    knownFaceVectors.set(key, vector);
+    if (knownFaceVectors.size > 64) {
+      const oldest = knownFaceVectors.keys().next().value;
+      if (oldest) knownFaceVectors.delete(oldest);
+    }
+  }
+  return vector;
+}
+
 export async function identifyFamiliarFaces(
   source: HTMLVideoElement | string,
   people: readonly KnownFacePhoto[],
@@ -104,19 +129,8 @@ export async function identifyFamiliarFaces(
   if (!visibleFaces.length) return 'I could not find a clear face in this image.';
   if (!people.length) return 'There are no saved people to compare with yet.';
 
-  const known: FaceVector[] = [];
-  for (const person of people) {
-    try {
-      const photo = await loadImage(person.imageUrl);
-      const result = await human.detect(photo);
-      const face = result.face.length === 1 ? result.face[0] : undefined;
-      if (face && face.score >= 0.65 && face.embedding?.length) {
-        known.push({ id: person.id, name: person.name, descriptor: face.embedding });
-      }
-    } catch {
-      // Skip an inaccessible or unsuitable saved photo and continue with the others.
-    }
-  }
+  const known = (await Promise.all(people.map(person => getKnownFaceVector(person, human))))
+    .filter((person): person is FaceVector => !!person);
   if (!known.length) return 'I could not read a single clear face from your saved People photos.';
 
   const matches = visibleFaces.map(face => selectFamiliarFaceMatch(
@@ -130,3 +144,4 @@ export async function identifyFamiliarFaces(
   const suggestion = names.length === 1 ? `Possible match: ${names[0]}.` : `Possible matches: ${names.join(', ')}.`;
   return unknownCount ? `${suggestion} I could not confidently match ${unknownCount} other face${unknownCount === 1 ? '' : 's'}. Confirm the name directly.` : `${suggestion} Confirm the name directly.`;
 }
+
