@@ -19,9 +19,10 @@ const CONTROL_ROUTES: Record<string, VoiceRoute> = {
   'library-all': '/known',
   'library-objects': '/known',
   'library-people': '/known',
+  'check-saved-objects': '/guidance',
 };
 
-const HELP = 'Say Vision AI Activate, then open live guidance, start camera, stop camera, open SOS, enable monitoring, turn on spoken feedback, mute touch sounds, connect distance sensors, show people, continue, or ask a question.';
+const HELP = 'Say Vision AI Activate, then open live guidance, start camera, stop camera, open SOS, enable monitoring, turn on spoken feedback, mute touch sounds, connect distance sensors, show people, check saved objects, continue, or ask a question.';
 
 function controlState(element: HTMLElement) {
   const value = element.getAttribute('aria-checked') ?? element.getAttribute('aria-pressed');

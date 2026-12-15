@@ -1,5 +1,3 @@
-import { isWakeWord } from '@/lib/visionaid';
-
 export const VOICE_WAKE_WINDOW_MS = 15000;
 
 export type VoiceRoute = '/' | '/guidance' | '/known' | '/assistant' | '/settings' | '/sos' | '/privacy' | '/auth';
@@ -34,8 +32,12 @@ export function normalizeVoiceText(text: string) {
 
 export function commandAfterWakeWord(text: string) {
   const normalized = normalizeVoiceText(text);
-  if (!isWakeWord(normalized)) return null;
-  return normalized.replace(/\bvision\s+ai\s+activate\b/, '').trim();
+  // Speech recognition often transcribes the spoken letters "AI" as "I" or "eye".
+  // Use real word boundaries and only accept the wake phrase near the start.
+  const wakePattern = /\bvision\s+(?:ai|i|eye)\s+activate\b/;
+  const match = wakePattern.exec(normalized);
+  if (!match || match.index > 8) return null;
+  return normalized.slice(match.index + match[0].length).trim();
 }
 
 export function voiceControlId(target: string) {
@@ -97,4 +99,3 @@ export function parseVoiceCommand(input: string): VoiceCommand {
 
   return { type: 'question', question: original.replace(/^ask\s+/i, '').trim() };
 }
-
