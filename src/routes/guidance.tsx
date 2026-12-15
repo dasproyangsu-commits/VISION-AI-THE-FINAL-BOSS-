@@ -28,7 +28,6 @@ function Guidance() {
   const ask = useServerFn(askVisionAid);
   const [answer, setAnswer] = useState('');
   const [busy, setBusy] = useState(false);
-  const [operation, setOperation] = useState<'analyzing' | null>(null);
   const [focus, setFocus] = useState(false);
   const [question, setQuestion] = useState(SHORT_SCENE_PROMPT);
   const [photo, setPhoto] = useState('');
@@ -53,14 +52,14 @@ function Guidance() {
   );
   const analyze = useCallback(async (readText = false, request = question, short = false, imageOverride?: string) => {
     if (!user || busy) return;
-    setBusy(true); setOperation('analyzing'); setAnswer('');
+    setBusy(true); setAnswer('');
     try {
       const image = imageOverride ?? (camera.active && camera.video.current ? captureFrame(camera.video.current) : photo);
       if (!image) throw new Error('Start the camera or choose a photo first.');
       const result = await ask({data: {question: request, image, readText, short}});
       setAnswer(result.answer); if (speechEnabled) speak(result.answer);
     } catch (e) {setAnswer(e instanceof Error && /camera|photo|Wait/.test(e.message) ? e.message : 'The image could not be analyzed. Please try again.');}
-    finally {setBusy(false); setOperation(null);}
+    finally {setBusy(false);}
   }, [ask, busy, camera.active, camera.video, photo, question, speechEnabled, user]);
 
   const compareKnownObjects = useCallback(async () => {
