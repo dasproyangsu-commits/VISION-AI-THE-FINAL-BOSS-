@@ -137,7 +137,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     setAnswer('');
     setStatus('Finding your answer…');
     try {
-      const request = { data: { question: command.question, readText: false, short: true, webSearch: false } };
+      const request = { data: { question: command.question, readText: false, short: true, webSearch: true } };
       let timeout: ReturnType<typeof window.setTimeout> | undefined;
       const response = (async () => {
         try { return await ask(request); }
