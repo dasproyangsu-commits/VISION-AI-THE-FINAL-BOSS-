@@ -271,6 +271,14 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--gold); outline-
 .camera-placeholder svg { color: var(--gold); width: 42px; height: 42px; margin: 0 auto 18px; }
 .camera-placeholder p { color: var(--muted-foreground); font-size: 13px; max-width: 330px; line-height: 1.7; }
 .camera-tools { display: flex; flex-wrap: wrap; gap: 12px; }
+.flashlight-panel { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-top: 16px; padding: 18px 20px; border: 1px solid var(--gold); border-radius: 10px; background: var(--feature-fill); }
+.flashlight-panel-copy { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.flashlight-panel-icon { width: 44px; height: 44px; display: grid; place-items: center; flex-shrink: 0; border-radius: 9px; background: var(--accent); color: var(--gold); }
+.flashlight-panel-icon svg { width: 23px; height: 23px; }
+.flashlight-panel h2 { font-family: var(--font-display); font-size: 17px; font-weight: 500; }
+.flashlight-panel p { color: var(--muted-foreground); font-size: 12px; line-height: 1.6; margin-top: 4px; }
+.flashlight-toggle { min-height: 48px; flex-shrink: 0; }
+@media (max-width: 640px) { .flashlight-panel { align-items: stretch; flex-direction: column; padding: 16px; } .flashlight-toggle { width: 100%; } }
 .camera-tools button { min-height: 48px; }
 .result-band { padding: 24px 0; border-bottom: 1px solid var(--border); line-height: 1.9; font-size: 15px; }
 .safety-note { font-size: 12px; color: var(--muted-foreground); line-height: 1.8; margin-top: 18px; }
