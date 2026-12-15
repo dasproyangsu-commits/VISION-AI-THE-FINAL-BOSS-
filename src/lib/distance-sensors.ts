@@ -59,7 +59,7 @@ export function summarizeSensorReadings(
 }
 
 function parseDistance(value: string): DistanceValue | undefined {
-  if (value === 'NO_OBJECT_AVAILABLE') return null;
+  if (value.toUpperCase() === 'NO_OBJECT_AVAILABLE') return null;
   if (!/^\d+$/.test(value)) return undefined;
   const distance = Number(value);
   return Number.isFinite(distance) && distance >= DISTANCE_MIN_CM && distance <= DISTANCE_MAX_CM
@@ -69,7 +69,7 @@ function parseDistance(value: string): DistanceValue | undefined {
 
 /** Parses one complete Arduino line in the exact L,C,R order supplied by the sketch. */
 export function parseDistanceReadingLine(line: string, receivedAt = Date.now()): DistanceReading | undefined {
-  const match = /^L:(NO_OBJECT_AVAILABLE|\d+),C:(NO_OBJECT_AVAILABLE|\d+),R:(NO_OBJECT_AVAILABLE|\d+)$/.exec(line.trim());
+  const match = /^\s*L:\s*(NO_OBJECT_AVAILABLE|\d+)\s*,\s*C:\s*(NO_OBJECT_AVAILABLE|\d+)\s*,\s*R:\s*(NO_OBJECT_AVAILABLE|\d+)\s*$/i.exec(line);
   if (!match?.[1] || !match[2] || !match[3]) return undefined;
   const left = parseDistance(match[1]);
   const center = parseDistance(match[2]);
@@ -79,12 +79,13 @@ export function parseDistanceReadingLine(line: string, receivedAt = Date.now()):
 }
 
 /** Handles USB chunks that split a serial line or contain several lines at once. */
-export function createDistanceReadingParser(onReading: (reading: DistanceReading) => void) {
+export function createDistanceReadingParser(onReading: (reading: DistanceReading) => void, onInvalidLine?: (line: string) => void) {
   let buffer = '';
 
   function consume(line: string) {
     const reading = parseDistanceReadingLine(line);
     if (reading) onReading(reading);
+    else if (line.trim()) onInvalidLine?.(line.trim());
   }
 
   return {
@@ -109,3 +110,4 @@ export function formatDistance(value: DistanceValue | undefined) {
   if (value === null) return 'No object';
   return value === undefined ? '—' : `${value} cm`;
 }
+
