@@ -36,3 +36,10 @@ After the Android APK workflow completes successfully on GitHub:
 
 This debug APK is for direct testing and is not a Play Store release. Connect the Arduino with a data-capable USB OTG adapter, then allow the app's USB permission prompt.
 
+## Voice assistant and saved objects
+
+- Start the global Voice assistant and say **“VISION AI ACTIVATE”**, followed by a command or a question. Speech recognition may transcribe “AI” as “I” or “eye”; those common variants are accepted too.
+- On Live Guidance, a spoken question is answered about the current camera view. On the Assistant page, general questions are answered through the signed-in assistant service.
+- Add object photos in **Known objects & people**. With Live Guidance active, after movement is sensed the app compares live camera frames with up to four recent saved object photos. You can also use **Check saved objects** to request a comparison manually.
+- Saved-object comparison sends a temporary combined image (live camera plus selected saved references) to the existing signed-in vision service. An internet connection is required. Results are possible matches, not guaranteed identification; similar objects, camera angle, lighting, and image quality can cause errors.
+- People can be detected and described, but the app does not identify people by name from their faces. Do not rely on camera or AI output as a navigation or emergency safety system.
