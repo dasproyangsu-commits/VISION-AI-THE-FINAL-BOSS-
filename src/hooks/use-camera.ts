@@ -8,6 +8,8 @@ const MOTION_THROTTLE_MS = 1500;
 
 type FocusTrackCapabilities = MediaTrackCapabilities & { focusMode?: string[] };
 type FocusConstraintSet = MediaTrackConstraintSet & { focusMode?: string };
+type TorchCapabilities = MediaTrackCapabilities & { torch?: boolean };
+type TorchConstraintSet = MediaTrackConstraintSet & { torch?: boolean };
 
 async function applyAutoFocus(track: MediaStreamTrack | undefined): Promise<string> {
   if (!track || typeof track.getCapabilities !== 'function') return 'standard';
@@ -38,6 +40,9 @@ export function useCamera() {
   const [movementCount, setMovementCount] = useState(0);
   const [detectionStatus, setDetectionStatus] = useState('');
   const [focusStatus, setFocusStatus] = useState('');
+  const [torchAvailable, setTorchAvailable] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const [torchError, setTorchError] = useState('');
 
   function stop() {
     generation.current += 1;
@@ -46,7 +51,31 @@ export function useCamera() {
     if (video.current) video.current.srcObject = null;
     lastMotionAt.current = 0;
     focusModeRef.current = 'standard';
+    setTorchOn(false); setTorchAvailable(false); setTorchError('');
     setActive(false); setStarting(false); setDetecting(false); setMovementDetected(false); setMovementCount(0); setDetections([]); setDetectionStatus(''); setFocusStatus('');
+  }
+
+  async function toggleTorch() {
+    const track = stream.current?.getVideoTracks()[0];
+    if (!track) return;
+    if (typeof track.getCapabilities !== 'function') {
+      setTorchError('Flashlight control is not supported on this device.');
+      return;
+    }
+    const capabilities = track.getCapabilities() as TorchCapabilities;
+    if (!capabilities.torch) {
+      setTorchAvailable(false);
+      setTorchError('This camera does not expose flashlight control.');
+      return;
+    }
+    const next = !torchOn;
+    try {
+      await track.applyConstraints({ advanced: [{ torch: next } as TorchConstraintSet] });
+      setTorchOn(next);
+      setTorchError('');
+    } catch {
+      setTorchError('Could not change the flashlight. Try closing and reopening the camera.');
+    }
   }
 
   async function refocus() {
@@ -79,6 +108,10 @@ export function useCamera() {
       if (current !== generation.current) return;
       const videoTrack = media.getVideoTracks()[0];
       const focusMode = await applyAutoFocus(videoTrack);
+      const torch = typeof videoTrack?.getCapabilities === 'function'
+        ? Boolean((videoTrack.getCapabilities() as TorchCapabilities).torch)
+        : false;
+      setTorchAvailable(torch); setTorchOn(false); setTorchError('');
       if (current !== generation.current) return;
       focusModeRef.current = focusMode;
       lastMotionAt.current = 0;
@@ -169,5 +202,5 @@ export function useCamera() {
     })();
     return () => {cancelled = true; if (timer) clearTimeout(timer); /* Dispose after pending inference has settled. */ if (model) void model.dispose();};
   }, [active, detecting]);
-  return {video, active, starting, error, start, stop, refocus, detections, detecting, movementDetected, movementCount, detectionStatus, focusStatus};
+  return {video, active, starting, error, start, stop, refocus, detections, detecting, movementDetected, movementCount, detectionStatus, focusStatus, torchAvailable, torchOn, torchError, toggleTorch};
 }
