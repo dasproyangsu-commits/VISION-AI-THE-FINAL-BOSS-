@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">VISIONAID</string>
+    <string name="title_activity_main">VISIONAID</string>
+    <string name="package_name">app.visionaid.accessibility</string>
+    <string name="custom_url_scheme">app.visionaid.accessibility</string>
+</resources>
+
