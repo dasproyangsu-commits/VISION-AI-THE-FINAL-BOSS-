@@ -32,6 +32,7 @@ describe('Global voice assistant commands', () => {
   it('operates visible choices and never turns an SOS request into an automatic alert', () => {
     expect(parseVoiceCommand('show people')).toMatchObject({ type: 'control', control: 'library-people' });
     expect(parseVoiceCommand('choose explore first')).toMatchObject({ type: 'control', control: 'explore-first' });
+    expect(parseVoiceCommand('press check saved objects')).toMatchObject({ type: 'control', control: 'check-saved-objects' });
     expect(parseVoiceCommand('activate SOS')).toEqual({ type: 'navigate', to: '/sos', label: 'SOS emergency' });
   });
 });
