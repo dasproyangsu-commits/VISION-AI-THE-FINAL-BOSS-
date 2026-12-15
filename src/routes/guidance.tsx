@@ -11,7 +11,7 @@ import { useVoiceAssistant } from '@/components/voice-assistant-provider';
 import { askVisionAid } from '@/lib/personal.functions';
 import { captureFrame, formatShortDetections, imageFromFile } from '@/lib/camera';
 import { createKnownObjectComparisonImage, selectKnownObjectReferences } from '@/lib/known-object-matching';
-import { normalizeKnownItemKind, pageMeta, speak } from '@/lib/visionaid';
+import { pageMeta, speak } from '@/lib/visionaid';
 
 const AUTO_DESCRIPTION_COOLDOWN_MS = 9000;
 const SHORT_SCENE_PROMPT = 'Briefly describe the visible scene in one or two short sentences. Check specifically for stairs or steps, changes in floor level, doorways, and open or closed doors, as well as the main objects and any clear warning sign. Mention only features that are visibly supported; say when the view is unclear. Do not infer a safe path.';
@@ -28,7 +28,7 @@ function Guidance() {
   const ask = useServerFn(askVisionAid);
   const [answer, setAnswer] = useState('');
   const [busy, setBusy] = useState(false);
-  const [operation, setOperation] = useState<'analyzing' | 'matching' | null>(null);
+  const [operation, setOperation] = useState<'analyzing' | null>(null);
   const [focus, setFocus] = useState(false);
   const [question, setQuestion] = useState(SHORT_SCENE_PROMPT);
   const [photo, setPhoto] = useState('');
@@ -152,7 +152,7 @@ function Guidance() {
         {camera.active && <><p role="status" className="safety-note">{camera.detectionStatus}{camera.focusStatus ? ` · ${camera.focusStatus}` : ''}</p><div className="flex flex-wrap gap-3 mt-3">{shortDetections.items.map(d => <span key={`${d.label}-${d.position}`} className="border border-border rounded-md px-3 py-2 text-sm">{d.count > 1 ? `${d.count} ${d.label}s` : d.label} · {d.position}</span>)}</div></>}
         {!user && <p className="safety-note"><Link to="/auth" className="text-gold underline">Sign in</Link> for automatic short AI descriptions, text reading and voice questions. Movement-activated local detection works without an account.</p>}
         {user && <form className="form-stack mt-6 max-w-2xl" onSubmit={e => {e.preventDefault();void analyze(false, question, true);}}><label className="field">Question about this image<input value={question} maxLength={2000} required onChange={e => setQuestion(e.target.value)}/></label><Button className="w-fit h-12" variant="outline" disabled={busy || (!camera.active && !photo)}>Ask about image</Button></form>}
-        {busy && <p role="status" className="safety-note">{operation === 'matching' ? 'Loading the on-device face model and checking saved people…' : 'Reading the image…'}</p>}
+        {busy && <p role="status" className="safety-note">Reading the image…</p>}
         {answer && <div className="result-band" aria-live="polite"><p>{answer}</p><Button variant="ghost" onClick={() => speak(answer)}><Volume2/>Read aloud</Button></div>}
         <p className="safety-note">Movement automatically starts on-device detection and short AI descriptions. When a saved object is visible, its reference photo and a live camera frame are combined and sent to the signed-in vision service for comparison; this uses internet data. Matches are suggestions, not guarantees. People are detected and described, not identified by name.</p>
       </div>
