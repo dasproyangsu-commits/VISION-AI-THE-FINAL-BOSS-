@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from '@tanstack/react-router';
-import { Eye, Home, ScanLine, Users, AudioLines, Settings, Volume2, VolumeX, HeartHandshake, LogOut } from 'lucide-react';
+import { Home, ScanLine, Users, AudioLines, Settings, Volume2, VolumeX, HeartHandshake, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from './auth-provider';
 import { supabase } from '@/integrations/supabase/client';
@@ -27,7 +27,7 @@ export function VisionShell({children}: {children: ReactNode}) {
     <GalaxyBackground />
     <a href="#main-content" className="sr-only focus:not-sr-only">Skip to main content</a>
     <header className="app-header">
-      <Link to="/" className="brand" aria-label="VISIONAID-AI home"><span className="brand-mark"><Eye size={33} strokeWidth={1.4}/></span><span>VISIONAID<span className="text-gold">-AI</span><small>YOUR WORLD, WITHIN REACH</small></span></Link>
+      <Link to="/" className="brand" aria-label="VISIONAID-AI home"><span className="brand-mark"><img src="/visionaid-eye.svg" alt="" width="33" height="33"/></span><span>VISIONAID<span className="text-gold">-AI</span><small>YOUR WORLD, WITHIN REACH</small></span></Link>
       <nav aria-label="Main navigation" className="desktop-nav">{nav.map(n => <Button key={n.path} variant="nav" data-active={location.pathname === n.path} asChild><Link to={n.path}>{n.name}</Link></Button>)}</nav>
       <div className="flex items-center gap-2">
         <Button variant="ghost" size="icon" data-touch-sound-toggle data-voice-control="touch-sounds" aria-label={soundEnabled ? 'Mute touch sounds' : 'Enable touch sounds'} title={soundEnabled ? 'Mute touch sounds' : 'Enable touch sounds'} aria-pressed={soundEnabled} onClick={toggleSound}>{soundEnabled ? <Volume2 size={19}/> : <VolumeX size={19}/>}</Button>
