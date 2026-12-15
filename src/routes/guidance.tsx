@@ -11,7 +11,7 @@ import { useVoiceAssistant } from '@/components/voice-assistant-provider';
 import { askVisionAid } from '@/lib/personal.functions';
 import { captureFrame, formatShortDetections, imageFromFile } from '@/lib/camera';
 import { identifyFamiliarFaces } from '@/lib/face-recognition';
-import { pageMeta, speak } from '@/lib/visionaid';
+import { normalizeKnownItemKind, pageMeta, speak } from '@/lib/visionaid';
 
 const AUTO_DESCRIPTION_COOLDOWN_MS = 9000;
 const SHORT_SCENE_PROMPT = 'Briefly describe the visible scene in one or two short sentences. Check specifically for stairs or steps, changes in floor level, doorways, and open or closed doors, as well as the main objects and any clear warning sign. Mention only features that are visibly supported; say when the view is unclear. Do not infer a safe path.';
@@ -35,13 +35,19 @@ function Guidance() {
   const lastSpoken = useRef('');
   const lastTime = useRef(0);
   const lastAutoDescribe = useRef(0);
+  const detectionsRef = useRef(camera.detections);
+  const busyRef = useRef(busy);
+  const faceMatchRunning = useRef(false);
+  const lastFaceMatch = useRef('');
+  detectionsRef.current = camera.detections;
+  busyRef.current = busy;
   const speechEnabled = personal.data?.profile.spoken_feedback ?? true;
   const shortDetections = useMemo(
     () => formatShortDetections(camera.detections, camera.video.current?.videoWidth ?? 1),
     [camera.detections, camera.video],
   );
   const people = useMemo(
-    () => (personal.data?.items ?? []).filter(item => item.kind === 'person' && item.imageUrl),
+    () => (personal.data?.items ?? []).filter(item => normalizeKnownItemKind(item.kind) === 'person' && item.imageUrl),
     [personal.data?.items],
   );
 
@@ -94,6 +100,23 @@ function Guidance() {
   }, [analyze, busy, camera.active, camera.movementCount, camera.movementDetected, user]);
 
   useEffect(() => {
+    if (!user || !camera.active || !people.length) return;
+    const timer = window.setInterval(() => {
+      const visiblePerson = detectionsRef.current.some(detection => detection.class === 'person' && detection.score >= 0.4);
+      const video = camera.video.current;
+      if (!visiblePerson || !video || video.readyState < 2 || busyRef.current || faceMatchRunning.current) return;
+      faceMatchRunning.current = true;
+      void identifyFamiliarFaces(video, people).then(result => {
+        if (!result.startsWith('Possible match:') || result === lastFaceMatch.current) return;
+        lastFaceMatch.current = result;
+        setAnswer(result);
+        if (speechEnabled) speak(result);
+      }).catch(() => undefined).finally(() => {faceMatchRunning.current = false;});
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [user, camera.active, camera.video, people, speechEnabled]);
+
+  useEffect(() => {
     if (!camera.active) { lastAutoDescribe.current = 0; lastSpoken.current = ''; }
   }, [camera.active]);
 
@@ -132,7 +155,7 @@ function Guidance() {
         {user && <form className="form-stack mt-6 max-w-2xl" onSubmit={e => {e.preventDefault();void analyze(false, question, true);}}><label className="field">Question about this image<input value={question} maxLength={2000} required onChange={e => setQuestion(e.target.value)}/></label><Button className="w-fit h-12" variant="outline" disabled={busy || (!camera.active && !photo)}>Ask about image</Button></form>}
         {busy && <p role="status" className="safety-note">{operation === 'matching' ? 'Loading the on-device face model and checking saved people…' : 'Reading the image…'}</p>}
         {answer && <div className="result-band" aria-live="polite"><p>{answer}</p><Button variant="ghost" onClick={() => speak(answer)}><Volume2/>Read aloud</Button></div>}
-        <p className="safety-note">Movement automatically starts on-device detection and short AI descriptions while the camera is active. Voice recognition may use your browser’s speech service. Familiar-face matching runs only when requested, on this device, and can be wrong; confirm a name directly.</p>
+        <p className="safety-note">Movement automatically starts on-device detection and short AI descriptions while the camera is active. Voice recognition may use your browser’s speech service. Saved faces are matched on this device while the camera is active. Matches may be wrong, so confirm names directly.</p>
       </div>
     </VisionShell>
   );
