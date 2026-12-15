@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { Camera, CameraOff, BookOpen, Volume2, Mic, MicOff, Maximize, Minimize, ImagePlus, Focus, UsersRound } from 'lucide-react';
+import { Camera, CameraOff, BookOpen, Volume2, Mic, MicOff, Maximize, Minimize, ImagePlus, Focus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { VisionShell } from '@/components/vision-shell';
 import { useAuth } from '@/components/auth-provider';
@@ -10,7 +10,6 @@ import { usePersonal } from '@/hooks/use-personal';
 import { useVoiceAssistant } from '@/components/voice-assistant-provider';
 import { askVisionAid } from '@/lib/personal.functions';
 import { captureFrame, formatShortDetections, imageFromFile } from '@/lib/camera';
-import { identifyFamiliarFaces } from '@/lib/face-recognition';
 import { createKnownObjectComparisonImage, selectKnownObjectReferences } from '@/lib/known-object-matching';
 import { normalizeKnownItemKind, pageMeta, speak } from '@/lib/visionaid';
 
@@ -38,8 +37,6 @@ function Guidance() {
   const lastAutoDescribe = useRef(0);
   const detectionsRef = useRef(camera.detections);
   const busyRef = useRef(busy);
-  const faceMatchRunning = useRef(false);
-  const lastFaceMatch = useRef('');
   const objectMatchRunning = useRef(false);
   const lastObjectMatchAt = useRef(0);
   const lastObjectMatch = useRef('');
@@ -54,11 +51,6 @@ function Guidance() {
     () => selectKnownObjectReferences(personal.data?.items ?? []),
     [personal.data?.items],
   );
-  const people = useMemo(
-    () => (personal.data?.items ?? []).filter(item => normalizeKnownItemKind(item.kind) === 'person' && item.imageUrl),
-    [personal.data?.items],
-  );
-
   const analyze = useCallback(async (readText = false, request = question, short = false, imageOverride?: string) => {
     if (!user || busy) return;
     setBusy(true); setOperation('analyzing'); setAnswer('');
@@ -92,22 +84,6 @@ function Guidance() {
       // A temporary comparison failure must not interrupt ordinary live guidance.
     } finally { objectMatchRunning.current = false; }
   }, [ask, camera.active, camera.video, knownObjects, speechEnabled, user]);
-  const identifyFaces = useCallback(async () => {
-    if (!user || busy || !people.length) return;
-    setBusy(true); setOperation('matching'); setAnswer('');
-    try {
-      const source = camera.active && camera.video.current ? camera.video.current : photo;
-      if (!source) throw new Error('Start the camera or choose a photo first.');
-      const result = await identifyFamiliarFaces(source, people);
-      setAnswer(result);
-      if (speechEnabled) speak(result);
-    } catch {
-      const message = 'On-device face matching could not start. Check your connection and try again.';
-      setAnswer(message);
-      if (speechEnabled) speak(message);
-    } finally {setBusy(false); setOperation(null);}
-  }, [busy, camera.active, camera.video, people, photo, speechEnabled, user]);
-
   const voice = useVoiceAssistant();
   useEffect(() => {
     const handleQuestion = (event: Event) => {
@@ -141,23 +117,6 @@ function Guidance() {
     return () => window.clearInterval(timer);
   }, [user, camera.active, camera.video, knownObjects, compareKnownObjects]);
   useEffect(() => {
-    if (!user || !camera.active || !people.length) return;
-    const timer = window.setInterval(() => {
-      const visiblePerson = detectionsRef.current.some(detection => detection.class === 'person' && detection.score >= 0.4);
-      const video = camera.video.current;
-      if (!visiblePerson || !video || video.readyState < 2 || busyRef.current || faceMatchRunning.current) return;
-      faceMatchRunning.current = true;
-      void identifyFamiliarFaces(video, people).then(result => {
-        if (!result.startsWith('Possible match:') || result === lastFaceMatch.current) return;
-        lastFaceMatch.current = result;
-        setAnswer(result);
-        if (speechEnabled) speak(result);
-      }).catch(() => undefined).finally(() => {faceMatchRunning.current = false;});
-    }, 3000);
-    return () => window.clearInterval(timer);
-  }, [user, camera.active, camera.video, people, speechEnabled]);
-
-  useEffect(() => {
     if (!camera.active) { lastAutoDescribe.current = 0; lastSpoken.current = ''; }
   }, [camera.active]);
 
@@ -187,7 +146,6 @@ function Guidance() {
           {camera.active && <Button variant="outline" data-voice-control="refocus" onClick={() => void camera.refocus()}><Focus/>Refocus</Button>}
           <Button variant="outline" asChild><label className="cursor-pointer"><ImagePlus/>Choose photo<input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose photo" onChange={async e => {const file = e.target.files?.[0];if (!file) return;try {const image = await imageFromFile(file);camera.stop();setPhoto(image);setAnswer('');if (user) void analyze(false, SHORT_SCENE_PROMPT, true, image);}catch(err) {setAnswer(err instanceof Error ? err.message : 'Could not open photo.');}e.target.value = '';}}/></label></Button>
           <Button variant="outline" disabled={!user || busy || (!camera.active && !photo)} onClick={() => void analyze(true)}><BookOpen/>Read text</Button>
-          {user && people.length > 0 && <Button variant="outline" data-voice-control="identify-familiar-faces" disabled={busy || (!camera.active && !photo)} onClick={() => void identifyFaces()}><UsersRound/>Identify familiar faces</Button>}
           <Button variant="outline" onClick={voice.toggle}>{voice.listening ? <MicOff/> : <Mic/>}{voice.listening ? 'Stop listening' : 'Voice questions'}</Button>
         </div>
         <p role="status" className="safety-note">{camera.error || (voice.listening ? `Listening for VISION AI ACTIVATE followed by your question. ${voice.status}` : voice.status)}</p>
@@ -196,7 +154,7 @@ function Guidance() {
         {user && <form className="form-stack mt-6 max-w-2xl" onSubmit={e => {e.preventDefault();void analyze(false, question, true);}}><label className="field">Question about this image<input value={question} maxLength={2000} required onChange={e => setQuestion(e.target.value)}/></label><Button className="w-fit h-12" variant="outline" disabled={busy || (!camera.active && !photo)}>Ask about image</Button></form>}
         {busy && <p role="status" className="safety-note">{operation === 'matching' ? 'Loading the on-device face model and checking saved people…' : 'Reading the image…'}</p>}
         {answer && <div className="result-band" aria-live="polite"><p>{answer}</p><Button variant="ghost" onClick={() => speak(answer)}><Volume2/>Read aloud</Button></div>}
-        <p className="safety-note">Movement automatically starts on-device detection and short AI descriptions. When a saved object is visible, its reference photo and a live camera frame are combined and sent to the signed-in vision service for comparison; this uses internet data. Matches are suggestions, not guarantees. People are detected but are not identified by name.</p>
+        <p className="safety-note">Movement automatically starts on-device detection and short AI descriptions. When a saved object is visible, its reference photo and a live camera frame are combined and sent to the signed-in vision service for comparison; this uses internet data. Matches are suggestions, not guarantees. People are detected and described, not identified by name.</p>
       </div>
     </VisionShell>
   );
