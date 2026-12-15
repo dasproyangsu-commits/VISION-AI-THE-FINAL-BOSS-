@@ -142,7 +142,7 @@ function Guidance() {
           {camera.active && <Button variant="outline" data-voice-control="refocus" onClick={() => void camera.refocus()}><Focus/>Refocus</Button>}
           <Button variant="outline" asChild><label className="cursor-pointer"><ImagePlus/>Choose photo<input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose photo" onChange={async e => {const file = e.target.files?.[0];if (!file) return;try {const image = await imageFromFile(file);camera.stop();setPhoto(image);setAnswer('');if (user) void analyze(false, SHORT_SCENE_PROMPT, true, image);}catch(err) {setAnswer(err instanceof Error ? err.message : 'Could not open photo.');}e.target.value = '';}}/></label></Button>
           <Button variant="outline" disabled={!user || busy || (!camera.active && !photo)} onClick={() => void analyze(true)}><BookOpen/>Read text</Button>
-          {user && knownObjects.length > 0 && <Button variant="outline" disabled={!camera.active || busy || objectMatchRunning.current} onClick={() => void compareKnownObjects()}>Check saved objects</Button>}
+          {user && knownObjects.length > 0 && <Button variant="outline" data-voice-control="check-saved-objects" disabled={!camera.active || busy || objectMatchRunning.current} onClick={() => void compareKnownObjects()}>Check saved objects</Button>}
           <Button variant="outline" onClick={voice.toggle}>{voice.listening ? <MicOff/> : <Mic/>}{voice.listening ? 'Stop listening' : 'Voice questions'}</Button>
         </div>
         <p role="status" className="safety-note">{camera.error || (voice.listening ? `Listening for VISION AI ACTIVATE followed by your question. ${voice.status}` : voice.status)}</p>
