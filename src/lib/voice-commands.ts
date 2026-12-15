@@ -35,8 +35,8 @@ export function normalizeVoiceText(text: string) {
 export function commandAfterWakeWord(text: string) {
   const normalized = normalizeVoiceText(text);
   // Speech recognition often transcribes the spoken letters "AI" as "I" or "eye".
-  // Keep variants narrow and require the wake phrase near the start of the utterance.
-  const wakePattern = /\\bvision\\s+(?:ai|i|eye)\\s+activate\\b/;
+  // Use real word boundaries and only accept the wake phrase near the start.
+  const wakePattern = /\bvision\s+(?:ai|i|eye)\s+activate\b/;
   const match = wakePattern.exec(normalized);
   if (!match || match.index > 8) return null;
   return normalized.slice(match.index + match[0].length).trim();
@@ -101,4 +101,3 @@ export function parseVoiceCommand(input: string): VoiceCommand {
 
   return { type: 'question', question: original.replace(/^ask\s+/i, '').trim() };
 }
-
