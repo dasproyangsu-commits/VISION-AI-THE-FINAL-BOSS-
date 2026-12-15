@@ -27,27 +27,27 @@ const CONTROL_ALIASES: Record<string, string> = {
 };
 
 export function normalizeVoiceText(text: string) {
-  return text.toLowerCase().replace(/[^a-z0-9\\s]/g, ' ').replace(/\\s+/g, ' ').trim();
+  return text.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 export function commandAfterWakeWord(text: string) {
   const normalized = normalizeVoiceText(text)
-    .replace(/\\bvision\\s+a\\s+i\\s+activate\\b/g, 'vision ai activate')
-    .replace(/\\bvision\\s+(?:eye|aye)\\s+activate\\b/g, 'vision ai activate');
-  const match = normalized.match(/\\bvision\\s+ai\\s+activate\\b/);
+    .replace(/\bvision\s+a\s+i\s+activate\b/g, 'vision ai activate')
+    .replace(/\bvision\s+(?:eye|aye)\s+activate\b/g, 'vision ai activate');
+  const match = normalized.match(/\bvision\s+ai\s+activate\b/);
   if (!match || match.index === undefined || match.index > 8) return null;
   return normalized.slice(match.index + match[0].length).trim();
 }
 
 export function voiceControlId(target: string) {
-  const normalized = normalizeVoiceText(target).replace(/^the\\s+/, '').replace(/\\s+button$/, '');
-  return CONTROL_ALIASES[normalized] ?? normalized.replace(/\\s+/g, '-');
+  const normalized = normalizeVoiceText(target).replace(/^the\s+/, '').replace(/\s+button$/, '');
+  return CONTROL_ALIASES[normalized] ?? normalized.replace(/\s+/g, '-');
 }
 
 function navigationCommand(text: string): VoiceCommand | null {
-  const match = text.match(/^(?:open|go to|take me to|show)\\s+(.+)$/);
+  const match = text.match(/^(?:open|go to|take me to|show)\s+(.+)$/);
   if (!match?.[1]) return null;
-  const target = match[1].replace(/^(?:the\\s+)?/, '').replace(/\\s+page$/, '');
+  const target = match[1].replace(/^(?:the\s+)?/, '').replace(/\s+page$/, '');
   const routes: Array<{ names: string[]; to: VoiceRoute; label: string }> = [
     { names: ['home', 'home screen'], to: '/', label: 'Home' },
     { names: ['guidance', 'live guidance', 'camera'], to: '/guidance', label: 'Live guidance' },
@@ -64,37 +64,37 @@ function navigationCommand(text: string): VoiceCommand | null {
 
 export function parseVoiceCommand(input: string): VoiceCommand {
   const original = input.trim();
-  const text = normalizeVoiceText(original).replace(/^please\\s+/, '');
+  const text = normalizeVoiceText(original).replace(/^please\s+/, '');
   if (!text) return { type: 'empty' };
   if (/^(?:stop listening|stop voice assistant|close voice assistant)$/.test(text)) return { type: 'stop' };
   if (/^(?:help|what can i say|voice commands|list commands)$/.test(text)) return { type: 'help' };
-  if (/\\bsos\\b/.test(text) && /\\b(?:activate|trigger|send)\\b/.test(text)) return { type: 'navigate', to: '/sos', label: 'SOS emergency' };
+  if (/\bsos\b/.test(text) && /\b(?:activate|trigger|send)\b/.test(text)) return { type: 'navigate', to: '/sos', label: 'SOS emergency' };
 
   const navigation = navigationCommand(text);
   if (navigation) return navigation;
 
-  if (/^show\\s+(?:all|objects|people)$/.test(text)) {
+  if (/^show\s+(?:all|objects|people)$/.test(text)) {
     const choice = text.split(' ')[1] ?? 'all';
-    return { type: 'control', control: `library-${choice}`, target: `show ${choice}` };
+    return { type: 'control', control: \`library-\${choice}\`, target: \`show \${choice}\` };
   }
 
-  const direct = text.match(/^(start|stop|enable|disable|refocus|connect|disconnect)\\s+(.+)$/);
+  const direct = text.match(/^(start|stop|enable|disable|refocus|connect|disconnect)\s+(.+)$/);
   if (direct?.[1] && direct[2]) {
     if (direct[1] === 'refocus') return { type: 'control', control: 'refocus', target: 'refocus' };
     const desired = direct[1] === 'start' || direct[1] === 'enable' || direct[1] === 'connect';
     return { type: 'control', control: voiceControlId(direct[2]), target: direct[2], desired };
   }
 
-  const toggle = text.match(/^(?:turn|switch)\\s+(on|off)\\s+(.+)$/);
+  const toggle = text.match(/^(?:turn|switch)\s+(on|off)\s+(.+)$/);
   if (toggle?.[1] && toggle[2]) return { type: 'control', control: voiceControlId(toggle[2]), target: toggle[2], desired: toggle[1] === 'on' };
 
-  if (/^(?:mute|unmute)\\s+touch\\s+sounds?$/.test(text)) {
+  if (/^(?:mute|unmute)\s+touch\s+sounds?$/.test(text)) {
     return { type: 'control', control: 'touch-sounds', target: 'touch sounds', desired: text.startsWith('unmute') };
   }
 
-  const activate = text.match(/^(?:press|click|choose|select|toggle)\\s+(.+)$/);
+  const activate = text.match(/^(?:press|click|choose|select|toggle)\s+(.+)$/);
   if (activate?.[1]) return { type: 'control', control: voiceControlId(activate[1]), target: activate[1] };
   if (['continue', 'explore first', 'read aloud', 'refocus'].includes(text)) return { type: 'control', control: voiceControlId(text), target: text };
 
-  return { type: 'question', question: original.replace(/^ask\\s+/i, '').trim() };
+  return { type: 'question', question: original.replace(/^ask\s+/i, '').trim() };
 }
