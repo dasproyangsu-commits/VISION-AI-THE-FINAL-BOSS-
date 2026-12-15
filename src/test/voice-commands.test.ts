@@ -2,16 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { commandAfterWakeWord, parseVoiceCommand, VOICE_WAKE_WINDOW_MS } from '@/lib/voice-commands';
 
 describe('Global voice assistant commands', () => {
-  it('requires the full wake phrase and removes it from the command', () => {
+  it('recognizes the wake phrase and removes it before dispatching the question', () => {
     expect(commandAfterWakeWord('open settings')).toBeNull();
     expect(commandAfterWakeWord('Vision AI Activate, open settings')).toBe('open settings');
     expect(commandAfterWakeWord('VISION AI ACTIVATE!')).toBe('');
     expect(commandAfterWakeWord('Vision I Activate, what is photosynthesis?')).toBe('what is photosynthesis');
     expect(commandAfterWakeWord('Vision eye activate, open camera')).toBe('open camera');
     expect(commandAfterWakeWord('I think vision is useful')).toBeNull();
+    expect(commandAfterWakeWord('please vision ai activate, what is artificial intelligence?')).toBe('what is artificial intelligence');
   });
   it('keeps the follow-up command window short', () => {
     expect(VOICE_WAKE_WINDOW_MS).toBe(15000);
+  });
+  it('routes ordinary spoken questions to the assistant instead of treating them as controls', () => {
+    expect(parseVoiceCommand('what is photosynthesis?')).toEqual({ type: 'question', question: 'what is photosynthesis?' });
+    expect(parseVoiceCommand('what is artificial intelligence?')).toEqual({ type: 'question', question: 'what is artificial intelligence?' });
   });
   it('opens named pages', () => {
     expect(parseVoiceCommand('open live guidance')).toEqual({ type: 'navigate', to: '/guidance', label: 'Live guidance' });
