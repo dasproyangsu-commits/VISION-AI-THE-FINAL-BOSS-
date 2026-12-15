@@ -137,20 +137,30 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     setAnswer('');
     setStatus('Finding your answer…');
     try {
-      const request = { data: { question: command.question, readText: false, short: true } };
+      const request = { data: { question: command.question, readText: false, short: true, webSearch: false } };
+      let timeout: ReturnType<typeof window.setTimeout> | undefined;
+      const response = (async () => {
+        try { return await ask(request); }
+        catch {
+          setStatus('Connection interrupted. Trying once more…');
+          await new Promise(resolve => window.setTimeout(resolve, 400));
+          return ask(request);
+        }
+      })();
       let result: Awaited<ReturnType<typeof ask>>;
       try {
-        result = await ask(request);
-      } catch {
-        setStatus('Connection interrupted. Trying once more…');
-        await new Promise(resolve => window.setTimeout(resolve, 400));
-        result = await ask(request);
-      }
+        result = await Promise.race([
+          response,
+          new Promise<never>((_, reject) => {timeout = window.setTimeout(() => reject(new Error('VOICE_ANSWER_TIMEOUT')), 20000);}),
+        ]);
+      } finally { if (timeout) window.clearTimeout(timeout); }
       setAnswer(result.answer);
       setStatus('Answer ready.');
       speak(result.answer);
-    } catch {
-      announce('The assistant could not answer right now. Please try again.');
+    } catch (error) {
+      announce(error instanceof Error && error.message === 'VOICE_ANSWER_TIMEOUT'
+        ? 'The answer service is taking too long. Check your internet connection and try a shorter question.'
+        : 'The assistant could not answer right now. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -189,6 +199,10 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (speech.error) setStatus(speech.error);
   }, [speech.error]);
+
+  useEffect(() => {
+    if (speech.listening && speech.inputLabel) setStatus(`Listening with ${speech.inputLabel}. Say VISION AI ACTIVATE followed by your question.`);
+  }, [speech.inputLabel, speech.listening]);
 
   useEffect(() => {
     const pending = pendingControl.current;
