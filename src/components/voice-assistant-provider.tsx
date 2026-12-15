@@ -137,7 +137,15 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
     setAnswer('');
     setStatus('Finding your answer…');
     try {
-      const result = await ask({ data: { question: command.question, readText: false, short: true } });
+      const request = { data: { question: command.question, readText: false, short: true } };
+      let result: Awaited<ReturnType<typeof ask>>;
+      try {
+        result = await ask(request);
+      } catch {
+        setStatus('Connection interrupted. Trying once more…');
+        await new Promise(resolve => window.setTimeout(resolve, 400));
+        result = await ask(request);
+      }
       setAnswer(result.answer);
       setStatus('Answer ready.');
       speak(result.answer);
@@ -213,3 +221,4 @@ export function useVoiceAssistant() {
   if (!context) throw new Error('Voice assistant controls need the voice assistant provider.');
   return context;
 }
+
