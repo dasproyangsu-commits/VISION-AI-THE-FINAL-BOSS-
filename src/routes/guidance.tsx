@@ -11,6 +11,7 @@ import { useVoiceAssistant } from '@/components/voice-assistant-provider';
 import { askVisionAid } from '@/lib/personal.functions';
 import { captureFrame, formatShortDetections, imageFromFile } from '@/lib/camera';
 import { identifyFamiliarFaces } from '@/lib/face-recognition';
+import { createKnownObjectComparisonImage, selectKnownObjectReferences } from '@/lib/known-object-matching';
 import { normalizeKnownItemKind, pageMeta, speak } from '@/lib/visionaid';
 
 const AUTO_DESCRIPTION_COOLDOWN_MS = 9000;
@@ -39,12 +40,19 @@ function Guidance() {
   const busyRef = useRef(busy);
   const faceMatchRunning = useRef(false);
   const lastFaceMatch = useRef('');
+  const objectMatchRunning = useRef(false);
+  const lastObjectMatchAt = useRef(0);
+  const lastObjectMatch = useRef('');
   detectionsRef.current = camera.detections;
   busyRef.current = busy;
   const speechEnabled = personal.data?.profile.spoken_feedback ?? true;
   const shortDetections = useMemo(
     () => formatShortDetections(camera.detections, camera.video.current?.videoWidth ?? 1),
     [camera.detections, camera.video],
+  );
+  const knownObjects = useMemo(
+    () => selectKnownObjectReferences(personal.data?.items ?? []),
+    [personal.data?.items],
   );
   const people = useMemo(
     () => (personal.data?.items ?? []).filter(item => normalizeKnownItemKind(item.kind) === 'person' && item.imageUrl),
@@ -63,6 +71,27 @@ function Guidance() {
     finally {setBusy(false); setOperation(null);}
   }, [ask, busy, camera.active, camera.video, photo, question, speechEnabled, user]);
 
+  const compareKnownObjects = useCallback(async () => {
+    const video = camera.video.current;
+    if (!user || !camera.active || !video || !knownObjects.length || objectMatchRunning.current) return;
+    objectMatchRunning.current = true;
+    try {
+      const comparison = await createKnownObjectComparisonImage(video, knownObjects);
+      const result = await ask({
+        data: {
+          question: 'Compare the live camera on the LEFT with the saved object reference photos on the RIGHT. References: ' + comparison.labels.join('; ') + '. Decide whether any visible object is plausibly the same physical item as a saved reference, not merely the same category. Only report a possible match when distinctive visible details support it. If the view, angle, lighting, or evidence is insufficient, say no confident match. Do not identify people. Keep the answer under 35 words and say this is only a possible match.',
+          image: comparison.image, readText: false, short: true, webSearch: false,
+        },
+      });
+      if (!result.answer.toLowerCase().includes('no confident match') && !result.answer.toLowerCase().includes('no saved object') && result.answer !== lastObjectMatch.current) {
+        lastObjectMatch.current = result.answer;
+        setAnswer(result.answer);
+        if (speechEnabled) speak(result.answer);
+      }
+    } catch {
+      // A temporary comparison failure must not interrupt ordinary live guidance.
+    } finally { objectMatchRunning.current = false; }
+  }, [ask, camera.active, camera.video, knownObjects, speechEnabled, user]);
   const identifyFaces = useCallback(async () => {
     if (!user || busy || !people.length) return;
     setBusy(true); setOperation('matching'); setAnswer('');
@@ -99,6 +128,18 @@ function Guidance() {
     void analyze(false, SHORT_SCENE_PROMPT, true);
   }, [analyze, busy, camera.active, camera.movementCount, camera.movementDetected, user]);
 
+  useEffect(() => {
+    if (!user || !camera.active || !knownObjects.length) return;
+    const timer = window.setInterval(() => {
+      const visibleObject = detectionsRef.current.some(detection => detection.class !== 'person' && detection.score >= 0.55);
+      const video = camera.video.current;
+      if (!visibleObject || !video || video.readyState < 2 || busyRef.current || objectMatchRunning.current) return;
+      if (Date.now() - lastObjectMatchAt.current < 12000) return;
+      lastObjectMatchAt.current = Date.now();
+      void compareKnownObjects();
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [user, camera.active, camera.video, knownObjects, compareKnownObjects]);
   useEffect(() => {
     if (!user || !camera.active || !people.length) return;
     const timer = window.setInterval(() => {
@@ -155,7 +196,7 @@ function Guidance() {
         {user && <form className="form-stack mt-6 max-w-2xl" onSubmit={e => {e.preventDefault();void analyze(false, question, true);}}><label className="field">Question about this image<input value={question} maxLength={2000} required onChange={e => setQuestion(e.target.value)}/></label><Button className="w-fit h-12" variant="outline" disabled={busy || (!camera.active && !photo)}>Ask about image</Button></form>}
         {busy && <p role="status" className="safety-note">{operation === 'matching' ? 'Loading the on-device face model and checking saved people…' : 'Reading the image…'}</p>}
         {answer && <div className="result-band" aria-live="polite"><p>{answer}</p><Button variant="ghost" onClick={() => speak(answer)}><Volume2/>Read aloud</Button></div>}
-        <p className="safety-note">Movement automatically starts on-device detection and short AI descriptions while the camera is active. Voice recognition may use your browser’s speech service. Saved faces are matched on this device while the camera is active. Matches may be wrong, so confirm names directly.</p>
+        <p className="safety-note">Movement automatically starts on-device detection and short AI descriptions. When a saved object is visible, its reference photo and a live camera frame are combined and sent to the signed-in vision service for comparison; this uses internet data. Matches are suggestions, not guarantees. People are detected but are not identified by name.</p>
       </div>
     </VisionShell>
   );
