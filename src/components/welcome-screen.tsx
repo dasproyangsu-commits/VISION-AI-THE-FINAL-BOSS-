@@ -2,7 +2,6 @@ import { Link } from '@tanstack/react-router';
 import { ArrowRight, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { GalaxyBackground } from './galaxy-background';
-import { VisionEye } from './vision-eye';
 import { speak } from '@/lib/visionaid';
 
 type WelcomeScreenProps = {
@@ -23,8 +22,7 @@ export function WelcomeScreen({ signedIn, soundEnabled, toggleSound, onContinue 
     </header>
     <main id="main-content" className="welcome-content" aria-labelledby="welcome-title">
       <p className="welcome-kicker">Welcome to</p>
-      <h1 id="welcome-title">VISIONAID<span className="text-gold">-AI</span></h1>
-      <VisionEye />
+      <img id="welcome-title" className="welcome-logo" src="/visionaid-logo.svg" alt="Vision Aid AI" />
       <h2>Your world,<br /><span className="text-gold">within reach.</span></h2>
       <p className="welcome-tagline">A little support. A little more independence.</p>
     </main>
