@@ -24,7 +24,7 @@ export const askVisionAid = createServerFn({method: 'POST'}).middleware([require
   if (!data.image) {
    const query = data.question
     .trim()
-    .replace(/^(what is|what are|who is|who was|define|explain|tell me about|describe|how does|how do)\\s+/i, '')
+    .replace(/^(what is|what are|who is|who was|define|explain|tell me about|describe|how does|how do)\s+/i, '')
     .replace(/[?!.]+$/g, '')
     .trim();
    if (!query) throw new Error('Please enter a topic to look up.');
@@ -41,7 +41,7 @@ export const askVisionAid = createServerFn({method: 'POST'}).middleware([require
    if (!extractResponse.ok) throw new Error('The free knowledge source is temporarily unavailable. Please try again.');
    const extractData = await extractResponse.json() as { query?: { pages?: Record<string, { title?: string; extract?: string }> } };
    const page = Object.values(extractData.query?.pages ?? {})[0];
-   const extract = page?.extract?.replace(/\\s+/g, ' ').trim();
+   const extract = page?.extract?.replace(/\s+/g, ' ').trim();
    if (!extract) throw new Error('The article did not contain a readable summary. Try another wording.');
    return { answer: `${page?.title ?? result.title}: ${extract} Source: Wikipedia.` };
   }
