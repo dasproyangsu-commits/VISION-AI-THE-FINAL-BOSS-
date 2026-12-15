@@ -1,5 +1,3 @@
-import { isWakeWord } from '@/lib/visionaid';
-
 export const VOICE_WAKE_WINDOW_MS = 15000;
 
 export type VoiceRoute = '/' | '/guidance' | '/known' | '/assistant' | '/settings' | '/sos' | '/privacy' | '/auth';
