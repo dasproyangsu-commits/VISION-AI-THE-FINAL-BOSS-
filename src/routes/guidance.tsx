@@ -83,7 +83,9 @@ function Guidance() {
         if (speechEnabled) speak(message);
       }
     } catch {
-      // A temporary comparison failure must not interrupt ordinary live guidance.
+      const message = 'I could not compare your saved objects with the live camera. Check your internet connection and make sure your saved photos are available, then keep the camera open to retry automatically.';
+      setAnswer(message);
+      if (speechEnabled) speak(message);
     } finally { objectMatchRunning.current = false; }
   }, [ask, camera.active, camera.video, knownObjects, speechEnabled, user]);
   const voice = useVoiceAssistant();
@@ -107,16 +109,28 @@ function Guidance() {
   }, [analyze, busy, camera.active, camera.movementCount, camera.movementDetected, user]);
 
   useEffect(() => {
-    if (!user || !camera.active || !camera.movementDetected || !knownObjects.length) return;
-    const timer = window.setInterval(() => {
+    if (!user || !camera.active || !knownObjects.length || camera.movementCount === 0) return;
+    // A new movement event (including an object entering the view) triggers an automatic
+    // comparison. Cool down briefly to avoid sending repeated frames for the same movement.
+    if (Date.now() - lastObjectMatchAt.current < 4500) return;
+    let attempts = 0;
+    let timer: ReturnType<typeof window.setTimeout>;
+    const attemptComparison = () => {
       const video = camera.video.current;
-      if (!video || video.readyState < 2 || busyRef.current || objectMatchRunning.current) return;
-      if (Date.now() - lastObjectMatchAt.current < 12000) return;
+      if (!video || video.readyState < 2) {
+        if (attempts++ < 8) timer = window.setTimeout(attemptComparison, 750);
+        return;
+      }
+      if (busyRef.current || objectMatchRunning.current) {
+        if (attempts++ < 8) timer = window.setTimeout(attemptComparison, 750);
+        return;
+      }
       lastObjectMatchAt.current = Date.now();
       void compareKnownObjects();
-    }, 4000);
-    return () => window.clearInterval(timer);
-  }, [user, camera.active, camera.movementDetected, camera.video, knownObjects, compareKnownObjects]);
+    };
+    timer = window.setTimeout(attemptComparison, 500);
+    return () => window.clearTimeout(timer);
+  }, [user, camera.active, camera.movementCount, camera.video, knownObjects, compareKnownObjects]);
   useEffect(() => {
     if (!camera.active) { lastAutoDescribe.current = 0; lastSpoken.current = ''; lastObjectMatchAt.current = 0; lastObjectMatch.current = ''; }
   }, [camera.active]);
@@ -147,7 +161,6 @@ function Guidance() {
           {camera.active && <Button variant="outline" data-voice-control="refocus" onClick={() => void camera.refocus()}><Focus/>Refocus</Button>}
           <Button variant="outline" asChild><label className="cursor-pointer"><ImagePlus/>Choose photo<input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose photo" onChange={async e => {const file = e.target.files?.[0];if (!file) return;try {const image = await imageFromFile(file);camera.stop();setPhoto(image);setAnswer('');if (user) void analyze(false, SHORT_SCENE_PROMPT, true, image);}catch(err) {setAnswer(err instanceof Error ? err.message : 'Could not open photo.');}e.target.value = '';}}/></label></Button>
           <Button variant="outline" disabled={!user || busy || (!camera.active && !photo)} onClick={() => void analyze(true)}><BookOpen/>Read text</Button>
-          {user && knownObjects.length > 0 && <Button variant="outline" data-voice-control="check-saved-objects" disabled={!camera.active || busy || objectMatchRunning.current} onClick={() => void compareKnownObjects(true)}>Check saved objects</Button>}
           <Button variant="outline" onClick={voice.toggle}>{voice.listening ? <MicOff/> : <Mic/>}{voice.listening ? 'Stop listening' : 'Voice questions'}</Button>
         </div>
         {camera.active && <section className="flashlight-panel" aria-label="Camera flashlight controls">
@@ -160,7 +173,7 @@ function Guidance() {
         {user && <form className="form-stack mt-6 max-w-2xl" onSubmit={e => {e.preventDefault();void analyze(false, question, true);}}><label className="field">Question about this image<input value={question} maxLength={2000} required onChange={e => setQuestion(e.target.value)}/></label><Button className="w-fit h-12" variant="outline" disabled={busy || (!camera.active && !photo)}>Ask about image</Button></form>}
         {busy && <p role="status" className="safety-note">Reading the image…</p>}
         {answer && <div className="result-band" aria-live="polite"><p>{answer}</p><Button variant="ghost" onClick={() => speak(answer)}><Volume2/>Read aloud</Button></div>}
-        <p className="safety-note">Movement automatically starts on-device detection and short AI descriptions. After movement is sensed, up to four recent saved object reference photos are compared with live camera frames through the signed-in vision service; this uses internet data. Matches are suggestions, not guarantees. People are detected and described, not identified by name.</p>
+        <p className="safety-note">Movement automatically starts on-device detection and short AI descriptions. When movement is detected while the camera is active, up to four recent saved object reference photos are automatically compared with the live camera frame through the signed-in vision service; this uses internet data. No manual check button is needed. Matches are suggestions, not guarantees. People are detected and described, not identified by name.</p>
       </div>
     </VisionShell>
   );
