@@ -1,3 +1,5 @@
+import { normalizeKnownItemKind } from '@/lib/visionaid';
+
 export interface KnownObjectPhoto {
   id: string;
   name: string;
@@ -6,7 +8,7 @@ export interface KnownObjectPhoto {
 }
 
 export function selectKnownObjectReferences(items: readonly KnownObjectPhoto[], limit = 4) {
-  return items.filter(item => item.kind?.toLowerCase() === 'object' && !!item.imageUrl)
+  return items.filter(item => normalizeKnownItemKind(item.kind) === 'object' && !!item.imageUrl)
     .slice(0, Math.max(0, limit));
 }
 
