@@ -115,7 +115,7 @@ export function useCamera() {
       if (current !== generation.current) return;
       focusModeRef.current = focusMode;
       lastMotionAt.current = 0;
-      setActive(true); setMovementDetected(false); setDetecting(false); setDetectionStatus('Waiting for movement to start live detection and short descriptions…');
+      setActive(true); setMovementDetected(false); setDetecting(true); setDetectionStatus('Loading on-device object detector…');
       setFocusStatus(focusMode === 'continuous' ? 'Checking focus · continuous autofocus enabled' : 'Checking focus…');
       media.getVideoTracks().forEach(track => {track.onended = stop;});
     } catch (e) {
@@ -186,8 +186,12 @@ export function useCamera() {
           setDetections(result); setDetectionStatus('Movement sensed — live detection active');
         }
         if (!cancelled) timer = setTimeout(() => void detect(), 1000);
-      } catch {
-        if (!cancelled) setDetectionStatus('Object detection unavailable. Scene descriptions and text reading are still available.');
+      } catch (error) {
+        if (!cancelled) {
+          const detail = error instanceof Error ? error.message : 'Unknown inference error';
+          setDetectionStatus(`On-device object detection failed: ${detail.slice(0, 140)}. The app will retry.`);
+          timer = setTimeout(() => void detect(), 2500);
+        }
       }
     }
     void (async () => {
@@ -198,7 +202,12 @@ export function useCamera() {
         model = await coco.load({base: 'mobilenet_v2'});
         if (cancelled) {model.dispose(); return;}
         await detect();
-      } catch {if (!cancelled) setDetectionStatus('Object detection could not load. Check your connection; you can still request a scene description.');}
+      } catch (error) {
+        if (!cancelled) {
+          const detail = error instanceof Error ? error.message : 'Unknown model loading error';
+          setDetectionStatus(`On-device object detector could not load: ${detail.slice(0, 140)}. Check model access and retry by reopening the camera.`);
+        }
+      }
     })();
     return () => {cancelled = true; if (timer) clearTimeout(timer); /* Dispose after pending inference has settled. */ if (model) void model.dispose();};
   }, [active, detecting]);

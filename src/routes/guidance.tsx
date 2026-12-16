@@ -56,7 +56,10 @@ function Guidance() {
       if (!image) throw new Error('Start the camera or choose a photo first.');
       const result = await ask({data: {question: request, image, readText, short}});
       setAnswer(result.answer); if (speechEnabled) speak(result.answer);
-    } catch (e) {setAnswer(e instanceof Error && /camera|photo|Wait/.test(e.message) ? e.message : 'The image could not be analyzed. Please try again.');}
+    } catch (e) {
+      const detail = e instanceof Error ? e.message : 'Unknown image-analysis error';
+      setAnswer(`Live image analysis failed: ${detail.slice(0, 180)}. Check the vision service and try again.`);
+    }
     finally {setBusy(false);}
   }, [ask, busy, camera.active, camera.video, photo, question, speechEnabled, user]);
 
@@ -82,8 +85,9 @@ function Guidance() {
         setAnswer(message);
         if (speechEnabled) speak(message);
       }
-    } catch {
-      const message = 'I could not compare your saved objects with the live camera. Check your internet connection and make sure your saved photos are available, then keep the camera open to retry automatically.';
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'Unknown comparison error';
+      const message = `Saved-object comparison failed: ${detail.slice(0, 180)}. The camera will retry after the next detected movement.`;
       setAnswer(message);
       if (speechEnabled) speak(message);
     } finally { objectMatchRunning.current = false; }
@@ -118,11 +122,11 @@ function Guidance() {
     const attemptComparison = () => {
       const video = camera.video.current;
       if (!video || video.readyState < 2) {
-        if (attempts++ < 8) timer = window.setTimeout(attemptComparison, 750);
+        if (attempts++ < 40) timer = window.setTimeout(attemptComparison, 750);
         return;
       }
       if (busyRef.current || objectMatchRunning.current) {
-        if (attempts++ < 8) timer = window.setTimeout(attemptComparison, 750);
+        if (attempts++ < 40) timer = window.setTimeout(attemptComparison, 750);
         return;
       }
       lastObjectMatchAt.current = Date.now();
