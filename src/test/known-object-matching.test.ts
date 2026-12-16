@@ -9,6 +9,7 @@ const references: KnownObjectPhoto[] = [
   { id: '5', name: 'Keys', kind: 'object', imageUrl: 'https://example.test/keys.jpg' },
   { id: '6', name: 'Wallet', kind: 'object', imageUrl: 'https://example.test/wallet.jpg' },
   { id: '7', name: 'Umbrella', kind: 'object', imageUrl: 'https://example.test/umbrella.jpg' },
+  { id: '8', name: 'Legacy plural object', kind: 'objects', imageUrl: 'https://example.test/legacy.jpg' },
 ];
 
 describe('saved object reference selection', () => {
@@ -20,6 +21,10 @@ describe('saved object reference selection', () => {
   it('respects a smaller reference limit and supports zero references', () => {
     expect(selectKnownObjectReferences(references, 2)).toHaveLength(2);
     expect(selectKnownObjectReferences(references, 0)).toEqual([]);
+  });
+
+  it('recognizes legacy plural object categories', () => {
+    expect(selectKnownObjectReferences(references, 10).map(item => item.name)).toContain('Legacy plural object');
   });
 
   it('does not treat saved people photos as object references', () => {
