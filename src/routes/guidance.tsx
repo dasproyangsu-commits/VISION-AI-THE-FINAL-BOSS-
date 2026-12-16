@@ -126,7 +126,7 @@ function Guidance() {
         return;
       }
       if (busyRef.current || objectMatchRunning.current) {
-        if (attempts++ < 8) timer = window.setTimeout(attemptComparison, 750);
+        if (attempts++ < 40) timer = window.setTimeout(attemptComparison, 750);
         return;
       }
       lastObjectMatchAt.current = Date.now();
