@@ -11,7 +11,7 @@ import { useVoiceAssistant } from '@/components/voice-assistant-provider';
 import { askVisionAid } from '@/lib/personal.functions';
 import { captureFrame, formatShortDetections, imageFromFile } from '@/lib/camera';
 import { createKnownObjectComparisonImage, selectKnownObjectReferences } from '@/lib/known-object-matching';
-import { normalizeKnownItemKind, pageMeta, speak } from '@/lib/visionaid';
+import { pageMeta, speak } from '@/lib/visionaid';
 
 const AUTO_DESCRIPTION_COOLDOWN_MS = 9000;
 const SHORT_SCENE_PROMPT = 'Briefly describe the visible scene in one or two short sentences. Check specifically for stairs or steps, changes in floor level, doorways, and open or closed doors, as well as the main objects and any clear warning sign. Mention only features that are visibly supported; say when the view is unclear. Do not infer a safe path.';
@@ -113,12 +113,22 @@ function Guidance() {
     // A new movement event (including an object entering the view) triggers an automatic
     // comparison. Cool down briefly to avoid sending repeated frames for the same movement.
     if (Date.now() - lastObjectMatchAt.current < 4500) return;
-    const timer = window.setTimeout(() => {
+    let attempts = 0;
+    let timer: ReturnType<typeof window.setTimeout>;
+    const attemptComparison = () => {
       const video = camera.video.current;
-      if (!video || video.readyState < 2 || busyRef.current || objectMatchRunning.current) return;
+      if (!video || video.readyState < 2) {
+        if (attempts++ < 8) timer = window.setTimeout(attemptComparison, 750);
+        return;
+      }
+      if (busyRef.current || objectMatchRunning.current) {
+        if (attempts++ < 8) timer = window.setTimeout(attemptComparison, 750);
+        return;
+      }
       lastObjectMatchAt.current = Date.now();
       void compareKnownObjects();
-    }, 500);
+    };
+    timer = window.setTimeout(attemptComparison, 500);
     return () => window.clearTimeout(timer);
   }, [user, camera.active, camera.movementCount, camera.video, knownObjects, compareKnownObjects]);
   useEffect(() => {
