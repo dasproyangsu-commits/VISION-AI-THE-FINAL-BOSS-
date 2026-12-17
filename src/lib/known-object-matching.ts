@@ -78,11 +78,9 @@ export async function compareKnownObjectsLocally(
     throw new Error('Wait until the live camera image is ready, then try again.');
   }
 
-  const [model, liveEmbedding, ...referenceImages] = await Promise.all([
-    getLocalFeatureModel(),
-    getLocalFeatureModel().then(async model => imageEmbedding(model, liveFrame)),
-    ...selected.map(item => loadImage(item.imageUrl)),
-  ]);
+  const model = await getLocalFeatureModel();
+  const liveEmbedding = await imageEmbedding(model, liveFrame);
+  const referenceImages = await Promise.all(selected.map(item => loadImage(item.imageUrl)));
   let best: { name: string; similarity: number } | null = null;
   for (let index = 0; index < selected.length; index += 1) {
     const image = referenceImages[index];
