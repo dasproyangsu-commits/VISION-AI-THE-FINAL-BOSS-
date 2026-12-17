@@ -1,4 +1,5 @@
 import { normalizeKnownItemKind } from '@/lib/visionaid';
+import type { MobileNet } from '@tensorflow-models/mobilenet';
 
 export interface KnownObjectPhoto {
   id: string;
@@ -7,9 +8,27 @@ export interface KnownObjectPhoto {
   imageUrl: string;
 }
 
+let localModelPromise: Promise<MobileNet> | undefined;
+
 export function selectKnownObjectReferences(items: readonly KnownObjectPhoto[], limit = 4) {
   return items.filter(item => normalizeKnownItemKind(item.kind) === 'object' && !!item.imageUrl)
     .slice(0, Math.max(0, limit));
+}
+
+export function cosineSimilarity(left: ArrayLike<number>, right: ArrayLike<number>): number {
+  if (!left.length || left.length !== right.length) return 0;
+  let dot = 0;
+  let leftNorm = 0;
+  let rightNorm = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    const a = left[index] ?? 0;
+    const b = right[index] ?? 0;
+    dot += a * b;
+    leftNorm += a * a;
+    rightNorm += b * b;
+  }
+  if (!leftNorm || !rightNorm) return 0;
+  return dot / (Math.sqrt(leftNorm) * Math.sqrt(rightNorm));
 }
 
 function loadImage(source: string): Promise<HTMLImageElement> {
@@ -17,47 +36,60 @@ function loadImage(source: string): Promise<HTMLImageElement> {
     const image = new Image();
     image.crossOrigin = 'anonymous';
     image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('A saved object photo could not be loaded.'));
+    image.onerror = () => reject(new Error('A saved object photo could not be loaded. Check its storage access and try again.'));
     image.src = source;
   });
 }
 
-/** Compose a temporary comparison frame for the existing authenticated vision service. */
-export async function createKnownObjectComparisonImage(
+async function getLocalFeatureModel() {
+  localModelPromise ??= (async () => {
+    const mobilenet = await import('@tensorflow-models/mobilenet');
+    return mobilenet.load({ version: 2, alpha: 1.0 });
+  })().catch(error => {
+    localModelPromise = undefined;
+    throw error;
+  });
+  return localModelPromise;
+}
+
+async function imageEmbedding(model: MobileNet, image: HTMLVideoElement | HTMLImageElement) {
+  const tensor = model.infer(image, true);
+  try {
+    return Array.from(await tensor.data());
+  } finally {
+    tensor.dispose();
+  }
+}
+
+/**
+ * Compare saved references with the live frame using a local MobileNet feature
+ * embedding. No image is uploaded and no hosted AI credits are consumed.
+ * This is a conservative visual-similarity hint, not biometric or guaranteed
+ * physical-item identification.
+ */
+export async function compareKnownObjectsLocally(
   liveFrame: HTMLVideoElement,
   references: readonly KnownObjectPhoto[],
-): Promise<{ image: string; labels: string[] }> {
+  threshold = 0.9,
+): Promise<{ name: string; similarity: number } | null> {
   const selected = selectKnownObjectReferences(references);
   if (!selected.length) throw new Error('There are no saved object photos to compare.');
   if (liveFrame.readyState < 2 || !liveFrame.videoWidth || !liveFrame.videoHeight) {
     throw new Error('Wait until the live camera image is ready, then try again.');
   }
-  const loaded = await Promise.all(selected.map(async item => ({ item, image: await loadImage(item.imageUrl) })));
-  const canvas = document.createElement('canvas');
-  const liveWidth = 640;
-  const liveHeight = 480;
-  const referenceWidth = 320;
-  const referenceHeight = 160;
-  canvas.width = liveWidth + referenceWidth;
-  canvas.height = Math.max(liveHeight, loaded.length * referenceHeight);
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('The comparison image could not be prepared.');
-  context.fillStyle = '#ffffff';
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(liveFrame, 0, 0, liveWidth, liveHeight);
-  context.fillStyle = '#111111';
-  context.font = 'bold 18px sans-serif';
-  context.fillText('LIVE CAMERA', 12, 24);
-  loaded.forEach(({ item, image }, index) => {
-    const top = index * referenceHeight;
-    const scale = Math.min((referenceWidth - 16) / image.width, (referenceHeight - 42) / image.height);
-    context.drawImage(image, liveWidth + 8, top + 30, image.width * scale, image.height * scale);
-    context.fillStyle = '#111111';
-    context.font = 'bold 14px sans-serif';
-    context.fillText(`${index + 1}. ${item.name.slice(0, 32)}`, liveWidth + 8, top + 20);
-  });
-  return {
-    image: canvas.toDataURL('image/jpeg', 0.78),
-    labels: loaded.map(({ item }, index) => `${index + 1}: ${item.name}`),
-  };
+
+  const [model, liveEmbedding, ...referenceImages] = await Promise.all([
+    getLocalFeatureModel(),
+    getLocalFeatureModel().then(async model => imageEmbedding(model, liveFrame)),
+    ...selected.map(item => loadImage(item.imageUrl)),
+  ]);
+  let best: { name: string; similarity: number } | null = null;
+  for (let index = 0; index < selected.length; index += 1) {
+    const image = referenceImages[index];
+    if (!image) continue;
+    const embedding = await imageEmbedding(model, image);
+    const similarity = cosineSimilarity(liveEmbedding, embedding);
+    if (!best || similarity > best.similarity) best = { name: selected[index]!.name, similarity };
+  }
+  return best && best.similarity >= threshold ? best : null;
 }
