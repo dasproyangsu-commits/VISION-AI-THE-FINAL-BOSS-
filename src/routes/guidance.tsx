@@ -10,7 +10,7 @@ import { usePersonal } from '@/hooks/use-personal';
 import { useVoiceAssistant } from '@/components/voice-assistant-provider';
 import { askVisionAid } from '@/lib/personal.functions';
 import { captureFrame, formatShortDetections, imageFromFile } from '@/lib/camera';
-import { createKnownObjectComparisonImage, selectKnownObjectReferences } from '@/lib/known-object-matching';
+import { compareKnownObjectsLocally, selectKnownObjectReferences } from '@/lib/known-object-matching';
 import { pageMeta, speak } from '@/lib/visionaid';
 
 const AUTO_DESCRIPTION_COOLDOWN_MS = 9000;
@@ -69,29 +69,24 @@ function Guidance() {
     objectMatchRunning.current = true;
     if (announceNoMatch) setAnswer('Comparing the live camera with your saved object photos…');
     try {
-      const comparison = await createKnownObjectComparisonImage(video, knownObjects);
-      const result = await ask({
-        data: {
-          question: 'Compare the live camera on the LEFT with the saved object reference photos on the RIGHT. References: ' + comparison.labels.join('; ') + '. Decide whether any visible object is plausibly the same physical item as a saved reference, not merely the same category. Only report a possible match when distinctive visible details support it. If the view, angle, lighting, or evidence is insufficient, say no confident match. Do not identify people. Keep the answer under 35 words and say this is only a possible match.',
-          image: comparison.image, readText: false, short: true, webSearch: false,
-        },
-      });
-      if (!result.answer.toLowerCase().includes('no confident match') && !result.answer.toLowerCase().includes('no saved object') && result.answer !== lastObjectMatch.current) {
-        lastObjectMatch.current = result.answer;
-        setAnswer(result.answer);
-        if (speechEnabled) speak(result.answer);
+      const match = await compareKnownObjectsLocally(video, knownObjects);
+      if (match && match.name !== lastObjectMatch.current) {
+        const message = `Possible saved-object match: ${match.name}. Local visual similarity ${Math.round(match.similarity * 100)}%. Please verify visually; this is not a confirmed identity.`;
+        lastObjectMatch.current = match.name;
+        setAnswer(message);
+        if (speechEnabled) speak(message);
       } else if (announceNoMatch) {
-        const message = 'I could not confidently match a saved object in this camera view. Try moving closer or changing the angle.';
+        const message = 'I could not confidently match a saved object in this camera view. Try moving closer, improving the lighting, or changing the angle.';
         setAnswer(message);
         if (speechEnabled) speak(message);
       }
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'Unknown comparison error';
-      const message = `Saved-object comparison failed: ${detail.slice(0, 180)}. The camera will retry after the next detected movement.`;
+      const message = `On-device saved-object comparison failed: ${detail.slice(0, 180)}. Check that the saved photo is available and try again.`;
       setAnswer(message);
       if (speechEnabled) speak(message);
     } finally { objectMatchRunning.current = false; }
-  }, [ask, camera.active, camera.video, knownObjects, speechEnabled, user]);
+  }, [camera.active, camera.video, knownObjects, speechEnabled, user]);
   const voice = useVoiceAssistant();
   useEffect(() => {
     const handleQuestion = (event: Event) => {
@@ -177,7 +172,7 @@ function Guidance() {
         {user && <form className="form-stack mt-6 max-w-2xl" onSubmit={e => {e.preventDefault();void analyze(false, question, true);}}><label className="field">Question about this image<input value={question} maxLength={2000} required onChange={e => setQuestion(e.target.value)}/></label><Button className="w-fit h-12" variant="outline" disabled={busy || (!camera.active && !photo)}>Ask about image</Button></form>}
         {busy && <p role="status" className="safety-note">Reading the image…</p>}
         {answer && <div className="result-band" aria-live="polite"><p>{answer}</p><Button variant="ghost" onClick={() => speak(answer)}><Volume2/>Read aloud</Button></div>}
-        <p className="safety-note">Movement automatically starts on-device detection and short AI descriptions. When movement is detected while the camera is active, up to four recent saved object reference photos are automatically compared with the live camera frame through the signed-in vision service; this uses internet data. No manual check button is needed. Matches are suggestions, not guarantees. People are detected and described, not identified by name.</p>
+        <p className="safety-note">Movement automatically starts on-device detection and short AI descriptions. When movement is detected while the camera is active, up to four recent saved object reference photos are automatically compared with the live camera frame using an on-device visual similarity model; after its model is downloaded, comparisons run locally without paid AI credits. Matches are possible similarities, not confirmed identities. No manual check button is needed. Matches are suggestions, not guarantees. People are detected and described, not identified by name.</p>
       </div>
     </VisionShell>
   );
