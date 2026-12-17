@@ -86,7 +86,7 @@ function Guidance() {
       setAnswer(message);
       if (speechEnabled) speak(message);
     } finally { objectMatchRunning.current = false; }
-  }, [ask, camera.active, camera.video, knownObjects, speechEnabled, user]);
+  }, [camera.active, camera.video, knownObjects, speechEnabled, user]);
   const voice = useVoiceAssistant();
   useEffect(() => {
     const handleQuestion = (event: Event) => {
