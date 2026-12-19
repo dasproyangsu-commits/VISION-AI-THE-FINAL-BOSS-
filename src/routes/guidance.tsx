@@ -58,7 +58,15 @@ function Guidance() {
       setAnswer(result.answer); if (speechEnabled) speak(result.answer);
     } catch (e) {
       const detail = e instanceof Error ? e.message : 'Unknown image-analysis error';
-      setAnswer(`Live image analysis failed: ${detail.slice(0, 180)}. Check the vision service and try again.`);
+      // Keep useful feedback available when the hosted vision gateway is out of credits
+      // or unreachable. COCO-SSD continues running locally while the camera is active.
+      if (camera.active && shortDetections.spoken) {
+        const message = `Online image analysis is unavailable (${detail.slice(0, 120)}). The on-device detector currently sees: ${shortDetections.spoken}. This local fallback detects common object categories only; it is not a full scene description.`;
+        setAnswer(message);
+        if (speechEnabled) speak(message);
+      } else {
+        setAnswer(`Live image analysis failed: ${detail.slice(0, 180)}. Check the vision service and try again.`);
+      }
     }
     finally {setBusy(false);}
   }, [ask, busy, camera.active, camera.video, photo, question, speechEnabled, user]);
