@@ -116,28 +116,20 @@ function Guidance() {
   }, [analyze, busy, camera.active, camera.movementCount, camera.movementDetected, user]);
 
   useEffect(() => {
-    if (!user || !camera.active || !knownObjects.length || camera.movementCount === 0) return;
-    // A new movement event (including an object entering the view) triggers an automatic
-    // comparison. Cool down briefly to avoid sending repeated frames for the same movement.
-    if (Date.now() - lastObjectMatchAt.current < 4500) return;
-    let attempts = 0;
-    let timer: ReturnType<typeof window.setTimeout>;
+    if (!user || !camera.active || !knownObjects.length) return;
+    // Keep checking even when the phone and object are stationary. Movement-only
+    // triggers can miss an object that is already in view when guidance starts.
     const attemptComparison = () => {
       const video = camera.video.current;
-      if (!video || video.readyState < 2) {
-        if (attempts++ < 40) timer = window.setTimeout(attemptComparison, 750);
-        return;
-      }
-      if (busyRef.current || objectMatchRunning.current) {
-        if (attempts++ < 40) timer = window.setTimeout(attemptComparison, 750);
-        return;
-      }
+      if (!video || video.readyState < 2 || busyRef.current || objectMatchRunning.current) return;
+      if (Date.now() - lastObjectMatchAt.current < 4500) return;
       lastObjectMatchAt.current = Date.now();
       void compareKnownObjects();
     };
-    timer = window.setTimeout(attemptComparison, 500);
-    return () => window.clearTimeout(timer);
-  }, [user, camera.active, camera.movementCount, camera.video, knownObjects, compareKnownObjects]);
+    const initial = window.setTimeout(attemptComparison, 1200);
+    const interval = window.setInterval(attemptComparison, 5000);
+    return () => { window.clearTimeout(initial); window.clearInterval(interval); };
+  }, [user, camera.active, camera.video, knownObjects, compareKnownObjects]);
   useEffect(() => {
     if (!camera.active) { lastAutoDescribe.current = 0; lastSpoken.current = ''; lastObjectMatchAt.current = 0; lastObjectMatch.current = ''; }
   }, [camera.active]);
@@ -180,7 +172,7 @@ function Guidance() {
         {user && <form className="form-stack mt-6 max-w-2xl" onSubmit={e => {e.preventDefault();void analyze(false, question, true);}}><label className="field">Question about this image<input value={question} maxLength={2000} required onChange={e => setQuestion(e.target.value)}/></label><Button className="w-fit h-12" variant="outline" disabled={busy || (!camera.active && !photo)}>Ask about image</Button></form>}
         {busy && <p role="status" className="safety-note">Reading the image…</p>}
         {answer && <div className="result-band" aria-live="polite"><p>{answer}</p><Button variant="ghost" onClick={() => speak(answer)}><Volume2/>Read aloud</Button></div>}
-        <p className="safety-note">Movement automatically starts on-device detection and short AI descriptions. When movement is detected while the camera is active, up to four recent saved object reference photos are automatically compared with the live camera frame using an on-device visual similarity model; after its model is downloaded, comparisons run locally without paid AI credits. Matches are possible similarities, not confirmed identities. No manual check button is needed. Matches are suggestions, not guarantees. People are detected and described, not identified by name.</p>
+        <p className="safety-note">Movement automatically starts on-device detection and short AI descriptions. When movement is detected while the camera is active, up to twelve saved object reference photos are automatically compared with the live camera frame using an on-device visual similarity model; after its model is downloaded, comparisons run locally without paid AI credits. Matches are possible similarities, not confirmed identities. No manual check button is needed. Matches are suggestions, not guarantees. People are detected and described, not identified by name.</p>
       </div>
     </VisionShell>
   );

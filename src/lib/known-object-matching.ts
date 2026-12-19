@@ -10,7 +10,7 @@ export interface KnownObjectPhoto {
 
 let localModelPromise: Promise<MobileNet> | undefined;
 
-export function selectKnownObjectReferences(items: readonly KnownObjectPhoto[], limit = 4) {
+export function selectKnownObjectReferences(items: readonly KnownObjectPhoto[], limit = 12) {
   return items.filter(item => normalizeKnownItemKind(item.kind) === 'object' && !!item.imageUrl)
     .slice(0, Math.max(0, limit));
 }
@@ -70,7 +70,7 @@ async function imageEmbedding(model: MobileNet, image: HTMLVideoElement | HTMLIm
 export async function compareKnownObjectsLocally(
   liveFrame: HTMLVideoElement,
   references: readonly KnownObjectPhoto[],
-  threshold = 0.9,
+  threshold = 0.78,
 ): Promise<{ name: string; similarity: number } | null> {
   const selected = selectKnownObjectReferences(references);
   if (!selected.length) throw new Error('There are no saved object photos to compare.');
