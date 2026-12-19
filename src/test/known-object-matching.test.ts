@@ -15,7 +15,11 @@ const references: KnownObjectPhoto[] = [
 describe('saved object reference selection', () => {
   it('includes only saved object photos with a usable image URL', () => {
     expect(selectKnownObjectReferences(references).map(item => item.name))
-      .toEqual(['Blue bottle', 'Red bag', 'Keys', 'Wallet']);
+      .toEqual(['Blue bottle', 'Red bag', 'Keys', 'Wallet', 'Umbrella', 'Legacy plural object']);
+  });
+
+  it('includes more than the previous four-reference cap by default', () => {
+    expect(selectKnownObjectReferences(references)).toHaveLength(6);
   });
 
   it('respects a smaller reference limit and supports zero references', () => {
