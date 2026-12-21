@@ -8,6 +8,20 @@ const DETECTION_MIN_SCORE = 0.4;
 const MOTION_THROTTLE_MS = 1500;
 const RF_DETR_INTERVAL_MS = 7000;
 
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)} seconds`)), ms);
+      }),
+    ]);
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
+
 function detectionIoU(a: DetectedObject, b: DetectedObject) {
   const left = Math.max(a.bbox[0], b.bbox[0]);
   const top = Math.max(a.bbox[1], b.bbox[1]);
@@ -340,11 +354,27 @@ export function useCamera() {
     }
     void (async () => {
       try {
-        const tf = await import('@tensorflow/tfjs');
-        await tf.ready();
-        const coco = await import('@tensorflow-models/coco-ssd');
-        model = await coco.load({base: 'mobilenet_v2'});
+        setDetectionStatus('Preparing the on-device AI engine…');
+        const tf = await withTimeout(import('@tensorflow/tfjs'), 12000, 'TensorFlow import');
+        // Android WebView may report WebGL support but fail to initialise its
+        // graphics context. Try WebGL first, then explicitly fall back to CPU.
+        let backend = '';
+        try {
+          await withTimeout(tf.setBackend('webgl'), 10000, 'WebGL backend initialisation');
+          await withTimeout(tf.ready(), 10000, 'TensorFlow readiness');
+          backend = tf.getBackend();
+        } catch {
+          await withTimeout(tf.setBackend('cpu'), 10000, 'CPU backend initialisation');
+          await withTimeout(tf.ready(), 10000, 'TensorFlow CPU readiness');
+          backend = tf.getBackend();
+        }
+        if (!backend) throw new Error('TensorFlow could not initialise WebGL or CPU.');
+        setDetectionStatus(`Loading COCO-SSD model on ${backend.toUpperCase()}…`);
+        const coco = await withTimeout(import('@tensorflow-models/coco-ssd'), 15000, 'COCO-SSD import');
+        const pendingModel = coco.load({base: 'mobilenet_v2'});
+        model = await withTimeout(pendingModel, 60000, 'COCO-SSD model download');
         if (cancelled) {model.dispose(); return;}
+        setDetectionStatus(`COCO-SSD ready · ${backend.toUpperCase()} inference`);
         await detect();
       } catch (error) {
         if (!cancelled) {

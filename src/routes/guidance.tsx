@@ -11,6 +11,7 @@ import { useVoiceAssistant } from '@/components/voice-assistant-provider';
 import { askVisionAid } from '@/lib/personal.functions';
 import { captureFrame, formatShortDetections, imageFromFile } from '@/lib/camera';
 import { compareKnownObjectsLocally, selectKnownObjectReferences } from '@/lib/known-object-matching';
+import { readTextLocally } from '@/lib/local-ocr';
 import { pageMeta, speak } from '@/lib/visionaid';
 
 const AUTO_DESCRIPTION_COOLDOWN_MS = 9000;
@@ -57,7 +58,17 @@ function Guidance() {
     try {
       const image = imageOverride ?? (camera.active && camera.video.current ? captureFrame(camera.video.current) : photo);
       if (!image) throw new Error('Start the camera or choose a photo first.');
-      const result = await ask({data: {question: request, image, readText, short}});
+      if (readText) {
+        const recognized = await readTextLocally(image);
+        const text = recognized.trim();
+        const message = text
+          ? `Text detected on your device:\n${text}`
+          : 'I could not find clearly readable text. Move closer, hold the camera steady, and improve the lighting.';
+        setAnswer(message);
+        if (speechEnabled) speak(message);
+        return;
+      }
+      const result = await ask({data: {question: request, image, readText: false, short}});
       setAnswer(result.answer); if (speechEnabled) speak(result.answer);
     } catch (e) {
       const detail = e instanceof Error ? e.message : 'Unknown image-analysis error';
