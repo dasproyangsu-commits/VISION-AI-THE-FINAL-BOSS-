@@ -126,10 +126,41 @@ export function useCamera() {
         ? (DeviceMotionEvent as typeof DeviceMotionEvent & { requestPermission?: () => Promise<'granted' | 'denied'> })
         : undefined;
       if (motionEvent?.requestPermission) {
-        try { await motionEvent.requestPermission(); } catch { /* Fall back to camera frame motion. */ }
+        // Motion permission is optional. Never let a WebView motion-permission
+        // prompt or unresolved promise prevent the actual camera from opening.
+        await Promise.race([
+          motionEvent.requestPermission().catch(() => 'denied' as const),
+          new Promise<'denied'>(resolve => setTimeout(() => resolve('denied'), 800)),
+        ]);
       }
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera access is not supported in this browser.');
-      const media = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1080}}, audio: false});
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error('Camera API is unavailable. Open the installed Vision AI app and check that its WebView has camera permission.');
+      }
+      // Use a modest resolution first for compatibility with Android WebView
+      // camera providers. Some devices never resolve high-resolution requests.
+      const cameraRequest = navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      });
+      let cameraTimeout: ReturnType<typeof setTimeout> | undefined;
+      let media: MediaStream;
+      try {
+        media = await Promise.race([
+          cameraRequest,
+          new Promise<never>((_, reject) => {
+            cameraTimeout = setTimeout(
+              () => reject(new Error('Android did not finish opening the camera within 15 seconds. Close other apps using the camera, then retry.')),
+              15000,
+            );
+          }),
+        ]);
+      } catch (requestError) {
+        // If Android grants the camera late, immediately release that stream.
+        void cameraRequest.then(lateStream => lateStream.getTracks().forEach(track => track.stop())).catch(() => {});
+        throw requestError;
+      } finally {
+        if (cameraTimeout) clearTimeout(cameraTimeout);
+      }
       if (current !== generation.current) {media.getTracks().forEach(track => track.stop()); return;}
       stream.current = media;
       const element = video.current;
