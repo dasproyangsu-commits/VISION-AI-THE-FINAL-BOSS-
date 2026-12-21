@@ -160,7 +160,7 @@ function Guidance() {
         </div><Button variant="outline" data-voice-control="full-camera-view" aria-pressed={focus} onClick={() => setFocus(!focus)}>{focus ? <Minimize/> : <Maximize/>}{focus ? 'Exit camera view' : 'Full camera view'}</Button></div>
         <p className="safety-note">Not a navigation or emergency safety system. Detection can miss objects. Distances, motion and toxicity cannot be determined from this camera.</p>
         <div className="camera-stage">
-          <video ref={camera.video} autoPlay muted playsInline aria-label="Live camera" hidden={!camera.active}/>
+          <video ref={camera.video} autoPlay muted playsInline aria-label="Live camera" className={camera.active ? "camera-preview camera-preview-active" : "camera-preview"}/>
           {!camera.active && (photo ? <img src={photo} alt="Selected image for analysis" className="h-full w-full object-contain"/> : <div className="camera-placeholder"><Camera/><p>Camera off</p></div>)}
         </div>
         <div className="camera-tools">

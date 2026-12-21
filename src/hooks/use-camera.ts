@@ -1,10 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DetectedObject, ObjectDetection } from '@tensorflow-models/coco-ssd';
 import { hasDeviceMotion, hasVisualMotion, isFrameInFocus } from '@/lib/camera';
+import { detectWithRfDetr } from '@/lib/rfdetr-nano';
 
 const DETECTION_CANDIDATES = 12;
 const DETECTION_MIN_SCORE = 0.4;
 const MOTION_THROTTLE_MS = 1500;
+const RF_DETR_INTERVAL_MS = 7000;
+
+function detectionIoU(a: DetectedObject, b: DetectedObject) {
+  const left = Math.max(a.bbox[0], b.bbox[0]);
+  const top = Math.max(a.bbox[1], b.bbox[1]);
+  const right = Math.min(a.bbox[0] + a.bbox[2], b.bbox[0] + b.bbox[2]);
+  const bottom = Math.min(a.bbox[1] + a.bbox[3], b.bbox[1] + b.bbox[3]);
+  const intersection = Math.max(0, right - left) * Math.max(0, bottom - top);
+  const areaA = a.bbox[2] * a.bbox[3];
+  const areaB = b.bbox[2] * b.bbox[3];
+  return intersection / Math.max(1e-8, areaA + areaB - intersection);
+}
+
+function mergeDetectorResults(primary: DetectedObject[], secondary: DetectedObject[]) {
+  const merged: DetectedObject[] = [];
+  for (const item of [...primary, ...secondary].sort((a, b) => b.score - a.score)) {
+    if (!merged.some(existing => existing.class === item.class && detectionIoU(existing, item) > 0.55)) {
+      merged.push(item);
+    }
+  }
+  return merged.slice(0, DETECTION_CANDIDATES);
+}
 
 type FocusTrackCapabilities = MediaTrackCapabilities & { focusMode?: string[] };
 type FocusConstraintSet = MediaTrackConstraintSet & { focusMode?: string };
@@ -35,6 +58,12 @@ export function useCamera() {
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
   const [detections, setDetections] = useState<DetectedObject[]>([]);
+  const [rfDetrStatus, setRfDetrStatus] = useState('');
+  const primaryDetections = useRef<DetectedObject[]>([]);
+  const rfDetections = useRef<DetectedObject[]>([]);
+  function publishDetections() {
+    setDetections(mergeDetectorResults(primaryDetections.current, rfDetections.current));
+  }
   const [detecting, setDetecting] = useState(false);
   const [movementDetected, setMovementDetected] = useState(false);
   const [movementCount, setMovementCount] = useState(0);
@@ -52,7 +81,9 @@ export function useCamera() {
     lastMotionAt.current = 0;
     focusModeRef.current = 'standard';
     setTorchOn(false); setTorchAvailable(false); setTorchError('');
-    setActive(false); setStarting(false); setDetecting(false); setMovementDetected(false); setMovementCount(0); setDetections([]); setDetectionStatus(''); setFocusStatus('');
+    primaryDetections.current = [];
+    rfDetections.current = [];
+    setActive(false); setStarting(false); setDetecting(false); setMovementDetected(false); setMovementCount(0); setDetections([]); setDetectionStatus(''); setRfDetrStatus(''); setFocusStatus('');
   }
 
   async function toggleTorch() {
@@ -95,32 +126,108 @@ export function useCamera() {
         ? (DeviceMotionEvent as typeof DeviceMotionEvent & { requestPermission?: () => Promise<'granted' | 'denied'> })
         : undefined;
       if (motionEvent?.requestPermission) {
-        try { await motionEvent.requestPermission(); } catch { /* Fall back to camera frame motion. */ }
+        // Motion permission is optional. Never let a WebView motion-permission
+        // prompt or unresolved promise prevent the actual camera from opening.
+        await Promise.race([
+          motionEvent.requestPermission().catch(() => 'denied' as const),
+          new Promise<'denied'>(resolve => setTimeout(() => resolve('denied'), 800)),
+        ]);
       }
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera access is not supported in this browser.');
-      const media = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1080}}, audio: false});
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error('Camera API is unavailable. Open the installed Vision AI app and check that its WebView has camera permission.');
+      }
+      // Use a modest resolution first for compatibility with Android WebView
+      // camera providers. Some devices never resolve high-resolution requests.
+      const cameraRequest = navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      });
+      let cameraTimeout: ReturnType<typeof setTimeout> | undefined;
+      let media: MediaStream;
+      try {
+        media = await Promise.race([
+          cameraRequest,
+          new Promise<never>((_, reject) => {
+            cameraTimeout = setTimeout(
+              () => reject(new Error('Android did not finish opening the camera within 15 seconds. Close other apps using the camera, then retry.')),
+              15000,
+            );
+          }),
+        ]);
+      } catch (requestError) {
+        // If Android grants the camera late, immediately release that stream.
+        void cameraRequest.then(lateStream => lateStream.getTracks().forEach(track => track.stop())).catch(() => {});
+        throw requestError;
+      } finally {
+        if (cameraTimeout) clearTimeout(cameraTimeout);
+      }
       if (current !== generation.current) {media.getTracks().forEach(track => track.stop()); return;}
       stream.current = media;
       const element = video.current;
       if (!element) {stop(); return;}
+      // Keep the preview element mounted and renderable while playback starts.
+      // Android WebView can stall play() when the video has the HTML hidden attribute.
+      element.autoplay = true;
+      element.muted = true;
+      element.playsInline = true;
       element.srcObject = media;
-      await element.play();
+      let playTimeout: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          element.play(),
+          new Promise<never>((_, reject) => {
+            playTimeout = setTimeout(
+              () => reject(new Error('The camera opened, but its video preview did not start within 10 seconds. Close other camera apps and retry.')),
+              10000,
+            );
+          }),
+        ]);
+      } finally {
+        if (playTimeout) clearTimeout(playTimeout);
+      }
       if (current !== generation.current) return;
+      // Show the live preview as soon as HTML video playback starts. Optional
+      // camera controls must never block activation: some Android WebViews hang
+      // while applying focus constraints even though the camera stream is live.
       const videoTrack = media.getVideoTracks()[0];
-      const focusMode = await applyAutoFocus(videoTrack);
-      const torch = typeof videoTrack?.getCapabilities === 'function'
-        ? Boolean((videoTrack.getCapabilities() as TorchCapabilities).torch)
-        : false;
-      setTorchAvailable(torch); setTorchOn(false); setTorchError('');
-      if (current !== generation.current) return;
-      focusModeRef.current = focusMode;
       lastMotionAt.current = 0;
-      setActive(true); setMovementDetected(false); setDetecting(true); setDetectionStatus('Loading on-device object detector…');
-      setFocusStatus(focusMode === 'continuous' ? 'Checking focus · continuous autofocus enabled' : 'Checking focus…');
+      setActive(true);
+      setMovementDetected(false);
+      setDetecting(true);
+      setDetectionStatus('Loading on-device object detector…');
+      setFocusStatus('Camera active · checking autofocus…');
+      setStarting(false);
       media.getVideoTracks().forEach(track => {track.onended = stop;});
+
+      void (async () => {
+        const focusMode = await Promise.race([
+          applyAutoFocus(videoTrack),
+          new Promise<string>(resolve => setTimeout(() => resolve('standard'), 1500)),
+        ]);
+        if (current !== generation.current) return;
+        focusModeRef.current = focusMode;
+        setFocusStatus(focusMode === 'continuous' ? 'Checking focus · continuous autofocus enabled' : 'Camera active · standard focus');
+        let torch = false;
+        try {
+          torch = typeof videoTrack?.getCapabilities === 'function'
+            ? Boolean((videoTrack.getCapabilities() as TorchCapabilities).torch)
+            : false;
+        } catch {
+          torch = false;
+        }
+        if (current === generation.current) {
+          setTorchAvailable(torch);
+          setTorchOn(false);
+          setTorchError('');
+        }
+      })();
     } catch (e) {
       if (current === generation.current) {
-        stop(); setError(e instanceof DOMException && e.name === 'NotAllowedError' ? 'Camera access was denied. Allow it in your browser settings, or use a photo.' : 'The camera could not start. Check access, close other camera apps, and try again.');
+        const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+        stop();
+        setError(e instanceof DOMException && e.name === 'NotAllowedError'
+          ? 'Camera access was denied. Allow it in your browser settings, or use a photo.'
+          : `Camera startup failed — ${detail.slice(0, 180)}`);
       }
     } finally {if (current === generation.current) setStarting(false);}
   }
@@ -172,10 +279,18 @@ export function useCamera() {
   }, [active]);
 
   useEffect(() => {
-    if (!active || !detecting) {setDetections([]); return;}
+    if (!active || !detecting) {
+      primaryDetections.current = [];
+      rfDetections.current = [];
+      setDetections([]);
+      setRfDetrStatus('');
+      return;
+    }
     let cancelled = false;
     let model: ObjectDetection | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let rfDetrTimer: ReturnType<typeof setInterval> | undefined;
+    let rfDetrBusy = false;
     setDetectionStatus('Movement sensed — starting live object detection…');
     async function detect() {
       if (cancelled || !model) return;
@@ -183,7 +298,9 @@ export function useCamera() {
         if (video.current && video.current.readyState >= 2) {
           const result = await model.detect(video.current, DETECTION_CANDIDATES, DETECTION_MIN_SCORE);
           if (cancelled) {model.dispose(); return;}
-          setDetections(result); setDetectionStatus('Movement sensed — live detection active');
+          primaryDetections.current = result;
+          publishDetections();
+          setDetectionStatus('COCO-SSD on-device detector active');
         }
         if (!cancelled) timer = setTimeout(() => void detect(), 1000);
       } catch (error) {
@@ -193,6 +310,33 @@ export function useCamera() {
           timer = setTimeout(() => void detect(), 2500);
         }
       }
+    }
+
+    async function detectRfDetr() {
+      if (cancelled || rfDetrBusy || !video.current || video.current.readyState < 2) return;
+      rfDetrBusy = true;
+      try {
+        const result = await detectWithRfDetr(video.current);
+        if (cancelled) return;
+        rfDetections.current = result as DetectedObject[];
+        publishDetections();
+        setRfDetrStatus(`RF-DETR Nano active (${result.length} objects)`);
+      } catch (error) {
+        if (!cancelled) {
+          const detail = error instanceof Error ? error.message : 'Unknown RF-DETR error';
+          setRfDetrStatus(`RF-DETR unavailable: ${detail.slice(0, 110)}; COCO-SSD remains active`);
+        }
+      } finally {
+        rfDetrBusy = false;
+      }
+    }
+
+    if ('gpu' in navigator) {
+      setRfDetrStatus('Loading RF-DETR Nano locally (first download about 56 MB)…');
+      void detectRfDetr();
+      rfDetrTimer = setInterval(() => void detectRfDetr(), RF_DETR_INTERVAL_MS);
+    } else {
+      setRfDetrStatus('WebGPU unavailable; COCO-SSD remains active');
     }
     void (async () => {
       try {
@@ -209,7 +353,13 @@ export function useCamera() {
         }
       }
     })();
-    return () => {cancelled = true; if (timer) clearTimeout(timer); /* Dispose after pending inference has settled. */ if (model) void model.dispose();};
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      if (rfDetrTimer) clearInterval(rfDetrTimer);
+      /* Dispose after pending inference has settled. */
+      if (model) void model.dispose();
+    };
   }, [active, detecting]);
-  return {video, active, starting, error, start, stop, refocus, detections, detecting, movementDetected, movementCount, detectionStatus, focusStatus, torchAvailable, torchOn, torchError, toggleTorch};
+  return {video, active, starting, error, start, stop, refocus, detections, detecting, movementDetected, movementCount, detectionStatus: rfDetrStatus ? `${detectionStatus} · ${rfDetrStatus}` : detectionStatus, focusStatus, torchAvailable, torchOn, torchError, toggleTorch};
 }
