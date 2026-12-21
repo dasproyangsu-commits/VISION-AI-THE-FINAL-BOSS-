@@ -1,4 +1,11 @@
 import { z } from 'zod';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+interface NativeTextToSpeechPlugin {
+  speak(options: { text: string; language?: string; rate?: number }): Promise<{ spoken: boolean }>;
+  stop(): Promise<void>;
+}
+const NativeTextToSpeech = registerPlugin<NativeTextToSpeechPlugin>('VisionAidTextToSpeech');
 
 export const WAKE_WORD = 'VISION AI ACTIVATE';
 export const itemSchema = z.object({ name: z.string().trim().min(1).max(100), kind: z.enum(['object', 'person']) });
@@ -15,10 +22,24 @@ export function isWakeWord(text: string) {
   return normalized.includes(WAKE_WORD);
 }
 export function speak(text: string) {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  const message = text.trim();
+  if (!message || typeof window === 'undefined') return;
+  if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+    void NativeTextToSpeech.speak({ text: message, language: 'en-IN', rate: 0.95 }).catch(() => {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(message);
+      utterance.rate = 0.95;
+      utterance.lang = 'en-IN';
+      window.speechSynthesis.speak(utterance);
+    });
+    return;
+  }
+  if (!('speechSynthesis' in window)) return;
   window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
+  const utterance = new SpeechSynthesisUtterance(message);
   utterance.rate = 0.95;
+  utterance.lang = 'en-IN';
   window.speechSynthesis.speak(utterance);
 }
 
