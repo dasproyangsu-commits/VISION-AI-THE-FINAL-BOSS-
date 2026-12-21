@@ -1,7 +1,6 @@
 package app.visionaid.accessibility;
 
 import android.speech.tts.TextToSpeech;
-import android.speech.tts.UtteranceProgressListener;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -57,7 +56,8 @@ public class VisionAidTextToSpeechPlugin extends Plugin implements TextToSpeech.
     private void speakNow(PluginCall call) {
         String text = call.getString("text", "").trim();
         String language = call.getString("language", "en-IN");
-        float rate = (float) call.getDouble("rate", 0.95);
+        Double requestedRate = call.getDouble("rate");
+        float rate = requestedRate != null ? requestedRate.floatValue() : 0.95f;
         if (engine == null) {
             call.reject("Android text-to-speech is unavailable.");
             return;
