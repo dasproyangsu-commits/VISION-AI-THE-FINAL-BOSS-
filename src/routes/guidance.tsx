@@ -34,7 +34,10 @@ function Guidance() {
   const lastSpoken = useRef('');
   const lastTime = useRef(0);
   const lastAutoDescribe = useRef(0);
+  const lastDescribedMovementCount = useRef(0);
   const busyRef = useRef(busy);
+  const detectionsRef = useRef(camera.detections);
+  detectionsRef.current = camera.detections;
   const objectMatchRunning = useRef(false);
   const lastObjectMatchAt = useRef(0);
   const lastObjectMatch = useRef('');
@@ -60,16 +63,19 @@ function Guidance() {
       const detail = e instanceof Error ? e.message : 'Unknown image-analysis error';
       // Keep useful feedback available when the hosted vision gateway is out of credits
       // or unreachable. COCO-SSD continues running locally while the camera is active.
-      if (camera.active && shortDetections.spoken) {
-        const message = `Online image analysis is unavailable (${detail.slice(0, 120)}). The on-device detector currently sees: ${shortDetections.spoken}. This local fallback detects common object categories only; it is not a full scene description.`;
+      if (camera.active) {
+        const localResult = shortDetections.spoken
+          ? `The on-device detector currently sees: ${shortDetections.spoken}.`
+          : `The on-device detector has not identified a common object yet. Detector status: ${camera.detectionStatus || 'still loading'}.`;
+        const message = `Online image analysis is unavailable (${detail.slice(0, 120)}). ${localResult} Local detection can identify common categories only; it cannot provide a full scene description. Keep the camera open while the on-device detector loads, or try improving the lighting and framing.`;
         setAnswer(message);
         if (speechEnabled) speak(message);
       } else {
-        setAnswer(`Live image analysis failed: ${detail.slice(0, 180)}. Check the vision service and try again.`);
+        setAnswer(`Image analysis is unavailable: ${detail.slice(0, 180)}. Online image understanding needs the configured vision service; try again when its quota is available.`);
       }
     }
     finally {setBusy(false);}
-  }, [ask, busy, camera.active, camera.video, photo, question, speechEnabled, user]);
+  }, [ask, busy, camera.active, camera.detectionStatus, camera.video, photo, question, shortDetections.spoken, speechEnabled, user]);
 
   const compareKnownObjects = useCallback(async (announceNoMatch = false) => {
     const video = camera.video.current;
@@ -77,7 +83,7 @@ function Guidance() {
     objectMatchRunning.current = true;
     if (announceNoMatch) setAnswer('Comparing the live camera with your saved object photos…');
     try {
-      const match = await compareKnownObjectsLocally(video, knownObjects);
+      const match = await compareKnownObjectsLocally(video, knownObjects, 0.78, detectionsRef.current);
       if (match && match.name !== lastObjectMatch.current) {
         const message = `Possible saved-object match: ${match.name}. Local visual similarity ${Math.round(match.similarity * 100)}%. Please verify visually; this is not a confirmed identity.`;
         lastObjectMatch.current = match.name;
@@ -109,8 +115,10 @@ function Guidance() {
 
   useEffect(() => {
     if (!user || !camera.active || !camera.movementDetected || camera.movementCount === 0 || busy) return;
+    if (camera.movementCount === lastDescribedMovementCount.current) return;
     const now = Date.now();
     if (now - lastAutoDescribe.current < AUTO_DESCRIPTION_COOLDOWN_MS) return;
+    lastDescribedMovementCount.current = camera.movementCount;
     lastAutoDescribe.current = now;
     void analyze(false, SHORT_SCENE_PROMPT, true);
   }, [analyze, busy, camera.active, camera.movementCount, camera.movementDetected, user]);
@@ -131,7 +139,7 @@ function Guidance() {
     return () => { window.clearTimeout(initial); window.clearInterval(interval); };
   }, [user, camera.active, camera.video, knownObjects, compareKnownObjects]);
   useEffect(() => {
-    if (!camera.active) { lastAutoDescribe.current = 0; lastSpoken.current = ''; lastObjectMatchAt.current = 0; lastObjectMatch.current = ''; }
+    if (!camera.active) { lastAutoDescribe.current = 0; lastDescribedMovementCount.current = 0; lastSpoken.current = ''; lastObjectMatchAt.current = 0; lastObjectMatch.current = ''; }
   }, [camera.active]);
 
   useEffect(() => {
