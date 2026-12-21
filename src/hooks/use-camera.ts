@@ -235,6 +235,33 @@ export function useCamera() {
         }
       }
     }
+
+    async function detectRfDetr() {
+      if (cancelled || rfDetrBusy || !video.current || video.current.readyState < 2) return;
+      rfDetrBusy = true;
+      try {
+        const result = await detectWithRfDetr(video.current);
+        if (cancelled) return;
+        rfDetections.current = result as DetectedObject[];
+        publishDetections();
+        setRfDetrStatus(`RF-DETR Nano active (${result.length} objects)`);
+      } catch (error) {
+        if (!cancelled) {
+          const detail = error instanceof Error ? error.message : 'Unknown RF-DETR error';
+          setRfDetrStatus(`RF-DETR unavailable: ${detail.slice(0, 110)}; COCO-SSD remains active`);
+        }
+      } finally {
+        rfDetrBusy = false;
+      }
+    }
+
+    if ('gpu' in navigator) {
+      setRfDetrStatus('Loading RF-DETR Nano locally (first download about 56 MB)…');
+      void detectRfDetr();
+      rfDetrTimer = setInterval(() => void detectRfDetr(), RF_DETR_INTERVAL_MS);
+    } else {
+      setRfDetrStatus('WebGPU unavailable; COCO-SSD remains active');
+    }
     void (async () => {
       try {
         const tf = await import('@tensorflow/tfjs');
