@@ -1,6 +1,5 @@
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useServerFn } from '@tanstack/react-start';
 import { Camera, CameraOff, BookOpen, Volume2, Mic, MicOff, Maximize, Minimize, ImagePlus, Focus, Flashlight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { VisionShell } from '@/components/vision-shell';
@@ -8,14 +7,13 @@ import { useAuth } from '@/components/auth-provider';
 import { useCamera } from '@/hooks/use-camera';
 import { usePersonal } from '@/hooks/use-personal';
 import { useVoiceAssistant } from '@/components/voice-assistant-provider';
-import { askVisionAid } from '@/lib/personal.functions';
 import { captureFrame, formatShortDetections, imageFromFile } from '@/lib/camera';
 import { compareKnownObjectsLocally, selectKnownObjectReferences } from '@/lib/known-object-matching';
 import { readTextLocally } from '@/lib/local-ocr';
 import { pageMeta, speak } from '@/lib/visionaid';
 
 const AUTO_DESCRIPTION_COOLDOWN_MS = 9000;
-const SHORT_SCENE_PROMPT = 'Briefly describe the visible scene in one or two short sentences. Check specifically for stairs or steps, changes in floor level, doorways, and open or closed doors, as well as the main objects and any clear warning sign. Mention only features that are visibly supported; say when the view is unclear. Do not infer a safe path.';
+const SHORT_SCENE_PROMPT = 'Describe the objects detected by the two on-device models.';
 
 export const Route = createFileRoute('/guidance')({
   head: () => pageMeta('Live guidance', 'Movement-activated live object detection, short spoken descriptions, and text reading.'),
@@ -26,11 +24,9 @@ function Guidance() {
   const {user} = useAuth();
   const personal = usePersonal();
   const camera = useCamera();
-  const ask = useServerFn(askVisionAid);
   const [answer, setAnswer] = useState('');
   const [busy, setBusy] = useState(false);
   const [focus, setFocus] = useState(false);
-  const [question, setQuestion] = useState(SHORT_SCENE_PROMPT);
   const [photo, setPhoto] = useState('');
   const lastSpoken = useRef('');
   const lastTime = useRef(0);
@@ -52,13 +48,14 @@ function Guidance() {
     () => selectKnownObjectReferences(personal.data?.items ?? []),
     [personal.data?.items],
   );
-  const analyze = useCallback(async (readText = false, request = question, short = false, imageOverride?: string) => {
-    if (!user || busy || objectMatchRunning.current) return;
-    setBusy(true); setAnswer('');
+  const analyze = useCallback(async (readText = false, _request = SHORT_SCENE_PROMPT, _short = false, imageOverride?: string) => {
+    if (busy || objectMatchRunning.current) return;
+    setBusy(true);
+    setAnswer('');
     try {
-      const image = imageOverride ?? (camera.active && camera.video.current ? captureFrame(camera.video.current) : photo);
-      if (!image) throw new Error('Start the camera or choose a photo first.');
       if (readText) {
+        const image = imageOverride ?? (camera.active && camera.video.current ? captureFrame(camera.video.current) : photo);
+        if (!image) throw new Error('Start the camera or choose a photo first.');
         const recognized = await readTextLocally(image);
         const text = recognized.trim();
         const message = text
@@ -68,25 +65,21 @@ function Guidance() {
         if (speechEnabled) speak(message);
         return;
       }
-      const result = await ask({data: {question: request, image, readText: false, short}});
-      setAnswer(result.answer); if (speechEnabled) speak(result.answer);
-    } catch (e) {
-      const detail = e instanceof Error ? e.message : 'Unknown image-analysis error';
-      // Keep useful feedback available when the hosted vision gateway is out of credits
-      // or unreachable. COCO-SSD continues running locally while the camera is active.
-      if (camera.active) {
-        const localResult = shortDetections.spoken
-          ? `The on-device detector currently sees: ${shortDetections.spoken}.`
-          : `The on-device detector has not identified a common object yet. Detector status: ${camera.detectionStatus || 'still loading'}.`;
-        const message = `Online image analysis is unavailable (${detail.slice(0, 120)}). ${localResult} Local detection can identify common categories only; it cannot provide a full scene description. Keep the camera open while the on-device detector loads, or try improving the lighting and framing.`;
-        setAnswer(message);
-        if (speechEnabled) speak(message);
-      } else {
-        setAnswer(`Image analysis is unavailable: ${detail.slice(0, 180)}. Online image understanding needs the configured vision service; try again when its quota is available.`);
-      }
+      const detected = shortDetections.spoken;
+      const message = detected
+        ? `On-device analysis: ${detected}. COCO-SSD and RF-DETR results are combined when both models are available. These are detected object labels, not a full scene description; objects may be missed.`
+        : `The local detectors have not identified an object yet. ${camera.detectionStatus || 'The models are still loading.'} Keep the camera steady, improve the lighting, and point it clearly at the object.`;
+      setAnswer(message);
+      if (speechEnabled) speak(message);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'Unknown local processing error';
+      const message = `On-device processing could not complete: ${detail.slice(0, 160)}.`;
+      setAnswer(message);
+      if (speechEnabled) speak(message);
+    } finally {
+      setBusy(false);
     }
-    finally {setBusy(false);}
-  }, [ask, busy, camera.active, camera.detectionStatus, camera.video, photo, question, shortDetections.spoken, speechEnabled, user]);
+  }, [busy, camera.active, camera.detectionStatus, camera.video, photo, shortDetections.spoken, speechEnabled]);
 
   const compareKnownObjects = useCallback(async (announceNoMatch = false) => {
     const video = camera.video.current;
@@ -117,7 +110,6 @@ function Guidance() {
     const handleQuestion = (event: Event) => {
       const request = (event as CustomEvent<string>).detail?.trim();
       if (!request || busy) return;
-      setQuestion(request);
       void analyze(/read.*text|read.*words/i.test(request), request, true);
     };
     window.addEventListener('visionaid:voice-question', handleQuestion);
@@ -125,7 +117,7 @@ function Guidance() {
   }, [analyze, busy]);
 
   useEffect(() => {
-    if (!user || !camera.active || !camera.movementDetected || camera.movementCount === 0 || busy) return;
+    if (!camera.active || !camera.movementDetected || camera.movementCount === 0 || busy) return;
     if (camera.movementCount === lastDescribedMovementCount.current) return;
     const now = Date.now();
     if (now - lastAutoDescribe.current < AUTO_DESCRIPTION_COOLDOWN_MS) return;
@@ -177,8 +169,8 @@ function Guidance() {
         <div className="camera-tools">
           <Button data-voice-control="camera" aria-pressed={camera.active} variant={camera.active ? 'outline' : 'glow'} disabled={camera.starting} onClick={() => camera.active ? camera.stop() : void camera.start()}>{camera.active ? <CameraOff/> : <Camera/>}{camera.starting ? 'Opening camera…' : camera.active ? 'Stop camera' : 'Start camera'}</Button>
           {camera.active && <Button variant="outline" data-voice-control="refocus" onClick={() => void camera.refocus()}><Focus/>Refocus</Button>}
-          <Button variant="outline" asChild><label className="cursor-pointer"><ImagePlus/>Choose photo<input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose photo" onChange={async e => {const file = e.target.files?.[0];if (!file) return;try {const image = await imageFromFile(file);camera.stop();setPhoto(image);setAnswer('');if (user) void analyze(false, SHORT_SCENE_PROMPT, true, image);}catch(err) {setAnswer(err instanceof Error ? err.message : 'Could not open photo.');}e.target.value = '';}}/></label></Button>
-          <Button variant="outline" disabled={!user || busy || (!camera.active && !photo)} onClick={() => void analyze(true)}><BookOpen/>Read text</Button>
+          <Button variant="outline" asChild><label className="cursor-pointer"><ImagePlus/>Choose photo<input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose photo" onChange={async e => {const file = e.target.files?.[0];if (!file) return;try {const image = await imageFromFile(file);camera.stop();setPhoto(image);setAnswer('');setAnswer('Photo selected. Use Read text for on-device OCR, or start the camera for live dual-model object detection.');}catch(err) {setAnswer(err instanceof Error ? err.message : 'Could not open photo.');}e.target.value = '';}}/></label></Button>
+          <Button variant="outline" disabled={busy || (!camera.active && !photo)} onClick={() => void analyze(true)}><BookOpen/>Read text</Button>
           <Button variant="outline" onClick={voice.toggle}>{voice.listening ? <MicOff/> : <Mic/>}{voice.listening ? 'Stop listening' : 'Voice questions'}</Button>
         </div>
         {camera.active && <section className="flashlight-panel" aria-label="Camera flashlight controls">
@@ -187,11 +179,10 @@ function Guidance() {
         </section>}
         <p role="status" className="safety-note">{camera.error || camera.torchError || (voice.listening ? `Listening for VISION AI ACTIVATE followed by your question. ${voice.status}` : voice.status)}</p>
         {camera.active && <><p role="status" className="safety-note">{camera.detectionStatus}{camera.focusStatus ? ` · ${camera.focusStatus}` : ''}</p><div className="flex flex-wrap gap-3 mt-3">{shortDetections.items.map(d => <span key={`${d.label}-${d.position}`} className="border border-border rounded-md px-3 py-2 text-sm">{d.count > 1 ? `${d.count} ${d.label}s` : d.label} · {d.position}</span>)}</div></>}
-        {!user && <p className="safety-note"><Link to="/auth" className="text-gold underline">Sign in</Link> for automatic short AI descriptions, text reading and voice questions. Movement-activated local detection works without an account.</p>}
-        {user && <form className="form-stack mt-6 max-w-2xl" onSubmit={e => {e.preventDefault();void analyze(false, question, true);}}><label className="field">Question about this image<input value={question} maxLength={2000} required onChange={e => setQuestion(e.target.value)}/></label><Button className="w-fit h-12" variant="outline" disabled={busy || (!camera.active && !photo)}>Ask about image</Button></form>}
+        <p className="safety-note">Live object detection and spoken object summaries run on-device without online image-analysis credits. Read Text uses local OCR. Start the camera to use both object detectors together; a selected photo can be used for text reading.</p>
         {busy && <p role="status" className="safety-note">Reading the image…</p>}
         {answer && <div className="result-band" aria-live="polite"><p>{answer}</p><Button variant="ghost" onClick={() => speak(answer)}><Volume2/>Read aloud</Button></div>}
-        <p className="safety-note">Movement automatically starts on-device detection and short AI descriptions. When movement is detected while the camera is active, up to twelve saved object reference photos are automatically compared with the live camera frame using an on-device visual similarity model; after its model is downloaded, comparisons run locally without paid AI credits. Matches are possible similarities, not confirmed identities. No manual check button is needed. Matches are suggestions, not guarantees. People are detected and described, not identified by name.</p>
+        <p className="safety-note">Movement automatically triggers spoken summaries of locally detected objects using COCO-SSD and RF-DETR when available. When movement is detected while the camera is active, up to twelve saved object reference photos are automatically compared with the live camera frame using an on-device visual similarity model; after its model is downloaded, comparisons run locally without paid AI credits. Matches are possible similarities, not confirmed identities. No manual check button is needed. Matches are suggestions, not guarantees. People are detected and described, not identified by name.</p>
       </div>
     </VisionShell>
   );
