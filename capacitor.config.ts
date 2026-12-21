@@ -12,6 +12,9 @@ const config: CapacitorConfig = {
   },
   android: {
     allowMixedContent: false,
+    // Gives the remotely hosted UI a reliable signal that it is running inside
+    // the installed VISIONAID Android WebView, not a normal Chrome tab.
+    appendUserAgent: 'VISIONAID_ANDROID_APP',
   },
 };
 
