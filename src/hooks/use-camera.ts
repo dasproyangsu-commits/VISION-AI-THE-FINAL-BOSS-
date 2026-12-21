@@ -1,10 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DetectedObject, ObjectDetection } from '@tensorflow-models/coco-ssd';
 import { hasDeviceMotion, hasVisualMotion, isFrameInFocus } from '@/lib/camera';
+import { detectWithRfDetr } from '@/lib/rfdetr-nano';
 
 const DETECTION_CANDIDATES = 12;
 const DETECTION_MIN_SCORE = 0.4;
 const MOTION_THROTTLE_MS = 1500;
+const RF_DETR_INTERVAL_MS = 7000;
+
+function detectionIoU(a: DetectedObject, b: DetectedObject) {
+  const left = Math.max(a.bbox[0], b.bbox[0]);
+  const top = Math.max(a.bbox[1], b.bbox[1]);
+  const right = Math.min(a.bbox[0] + a.bbox[2], b.bbox[0] + b.bbox[2]);
+  const bottom = Math.min(a.bbox[1] + a.bbox[3], b.bbox[1] + b.bbox[3]);
+  const intersection = Math.max(0, right - left) * Math.max(0, bottom - top);
+  const areaA = a.bbox[2] * a.bbox[3];
+  const areaB = b.bbox[2] * b.bbox[3];
+  return intersection / Math.max(1e-8, areaA + areaB - intersection);
+}
+
+function mergeDetectorResults(primary: DetectedObject[], secondary: DetectedObject[]) {
+  const merged: DetectedObject[] = [];
+  for (const item of [...primary, ...secondary].sort((a, b) => b.score - a.score)) {
+    if (!merged.some(existing => existing.class === item.class && detectionIoU(existing, item) > 0.55)) {
+      merged.push(item);
+    }
+  }
+  return merged.slice(0, DETECTION_CANDIDATES);
+}
 
 type FocusTrackCapabilities = MediaTrackCapabilities & { focusMode?: string[] };
 type FocusConstraintSet = MediaTrackConstraintSet & { focusMode?: string };
@@ -35,6 +58,12 @@ export function useCamera() {
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
   const [detections, setDetections] = useState<DetectedObject[]>([]);
+  const [rfDetrStatus, setRfDetrStatus] = useState('');
+  const primaryDetections = useRef<DetectedObject[]>([]);
+  const rfDetections = useRef<DetectedObject[]>([]);
+  function publishDetections() {
+    setDetections(mergeDetectorResults(primaryDetections.current, rfDetections.current));
+  }
   const [detecting, setDetecting] = useState(false);
   const [movementDetected, setMovementDetected] = useState(false);
   const [movementCount, setMovementCount] = useState(0);
@@ -52,7 +81,9 @@ export function useCamera() {
     lastMotionAt.current = 0;
     focusModeRef.current = 'standard';
     setTorchOn(false); setTorchAvailable(false); setTorchError('');
-    setActive(false); setStarting(false); setDetecting(false); setMovementDetected(false); setMovementCount(0); setDetections([]); setDetectionStatus(''); setFocusStatus('');
+    primaryDetections.current = [];
+    rfDetections.current = [];
+    setActive(false); setStarting(false); setDetecting(false); setMovementDetected(false); setMovementCount(0); setDetections([]); setDetectionStatus(''); setRfDetrStatus(''); setFocusStatus('');
   }
 
   async function toggleTorch() {
@@ -172,10 +203,18 @@ export function useCamera() {
   }, [active]);
 
   useEffect(() => {
-    if (!active || !detecting) {setDetections([]); return;}
+    if (!active || !detecting) {
+      primaryDetections.current = [];
+      rfDetections.current = [];
+      setDetections([]);
+      setRfDetrStatus('');
+      return;
+    }
     let cancelled = false;
     let model: ObjectDetection | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let rfDetrTimer: ReturnType<typeof setInterval> | undefined;
+    let rfDetrBusy = false;
     setDetectionStatus('Movement sensed — starting live object detection…');
     async function detect() {
       if (cancelled || !model) return;
@@ -183,7 +222,9 @@ export function useCamera() {
         if (video.current && video.current.readyState >= 2) {
           const result = await model.detect(video.current, DETECTION_CANDIDATES, DETECTION_MIN_SCORE);
           if (cancelled) {model.dispose(); return;}
-          setDetections(result); setDetectionStatus('Movement sensed — live detection active');
+          primaryDetections.current = result;
+          publishDetections();
+          setDetectionStatus('COCO-SSD on-device detector active');
         }
         if (!cancelled) timer = setTimeout(() => void detect(), 1000);
       } catch (error) {
@@ -209,7 +250,13 @@ export function useCamera() {
         }
       }
     })();
-    return () => {cancelled = true; if (timer) clearTimeout(timer); /* Dispose after pending inference has settled. */ if (model) void model.dispose();};
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      if (rfDetrTimer) clearInterval(rfDetrTimer);
+      /* Dispose after pending inference has settled. */
+      if (model) void model.dispose();
+    };
   }, [active, detecting]);
-  return {video, active, starting, error, start, stop, refocus, detections, detecting, movementDetected, movementCount, detectionStatus, focusStatus, torchAvailable, torchOn, torchError, toggleTorch};
+  return {video, active, starting, error, start, stop, refocus, detections, detecting, movementDetected, movementCount, detectionStatus: rfDetrStatus ? `${detectionStatus} · ${rfDetrStatus}` : detectionStatus, focusStatus, torchAvailable, torchOn, torchError, toggleTorch};
 }
