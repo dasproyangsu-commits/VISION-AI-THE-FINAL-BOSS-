@@ -30,7 +30,7 @@ function isAndroidNativeContainer() {
   // is a defensive fallback for remotely hosted Capacitor shells where the app
   // bundle can report the web platform before the bridge finishes initializing.
   const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : '';
-  const isAndroidWebView = /Android/i.test(userAgent) && /;\s*wv\)/i.test(userAgent);
+  const isAndroidWebView = userAgent.includes('VISIONAID_ANDROID_APP');
   const hasCapacitorBridge = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
   return hasCapacitorBridge || isAndroidWebView;
 }
