@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, CameraOff, BookOpen, Volume2, Mic, MicOff, Maximize, Minimize, ImagePlus, Focus, Flashlight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -48,7 +48,7 @@ function Guidance() {
     () => selectKnownObjectReferences(personal.data?.items ?? []),
     [personal.data?.items],
   );
-  const analyze = useCallback(async (readText = false, request = SHORT_SCENE_PROMPT, _short = false, imageOverride?: string) => {
+  const analyze = useCallback(async (readText = false, _request = SHORT_SCENE_PROMPT, _short = false, imageOverride?: string) => {
     if (busy || objectMatchRunning.current) return;
     setBusy(true);
     setAnswer('');
