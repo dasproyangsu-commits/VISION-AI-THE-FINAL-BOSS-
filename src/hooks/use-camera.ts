@@ -303,7 +303,7 @@ export function useCamera() {
     let cancelled = false;
     let model: ObjectDetection | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let rfDetrTimer: ReturnType<typeof setInterval> | undefined;
+    let lastRfDetrAt = 0;
     let rfDetrBusy = false;
     setDetectionStatus('Movement sensed — starting live object detection…');
     async function detect() {
@@ -314,7 +314,30 @@ export function useCamera() {
           if (cancelled) {model.dispose(); return;}
           primaryDetections.current = result;
           publishDetections();
-          setDetectionStatus('COCO-SSD on-device detector active');
+          setDetectionStatus('Stage 1/2: COCO-SSD analysis complete');
+
+          // Run the second detector only after COCO-SSD finishes on this frame.
+          // Keep the slower RF-DETR pass throttled so the camera preview remains responsive.
+          if ('gpu' in navigator && !rfDetrBusy && Date.now() - lastRfDetrAt >= RF_DETR_INTERVAL_MS) {
+            rfDetrBusy = true;
+            lastRfDetrAt = Date.now();
+            setRfDetrStatus('Stage 2/2: RF-DETR verifying the same live view…');
+            try {
+              const secondStage = await detectWithRfDetr(video.current);
+              if (!cancelled) {
+                rfDetections.current = secondStage as DetectedObject[];
+                publishDetections();
+                setRfDetrStatus(`RF-DETR completed (${secondStage.length} candidates); highest-confidence result selected`);
+              }
+            } catch (error) {
+              if (!cancelled) {
+                const detail = error instanceof Error ? error.message : 'Unknown RF-DETR error';
+                setRfDetrStatus(`RF-DETR unavailable: ${detail.slice(0, 110)}; using COCO-SSD results`);
+              }
+            } finally {
+              rfDetrBusy = false;
+            }
+          }
         }
         if (!cancelled) timer = setTimeout(() => void detect(), 1000);
       } catch (error) {
@@ -326,29 +349,10 @@ export function useCamera() {
       }
     }
 
-    async function detectRfDetr() {
-      if (cancelled || rfDetrBusy || !video.current || video.current.readyState < 2) return;
-      rfDetrBusy = true;
-      try {
-        const result = await detectWithRfDetr(video.current);
-        if (cancelled) return;
-        rfDetections.current = result as DetectedObject[];
-        publishDetections();
-        setRfDetrStatus(`RF-DETR Nano active (${result.length} objects)`);
-      } catch (error) {
-        if (!cancelled) {
-          const detail = error instanceof Error ? error.message : 'Unknown RF-DETR error';
-          setRfDetrStatus(`RF-DETR unavailable: ${detail.slice(0, 110)}; COCO-SSD remains active`);
-        }
-      } finally {
-        rfDetrBusy = false;
-      }
-    }
+
 
     if ('gpu' in navigator) {
-      setRfDetrStatus('Loading RF-DETR Nano locally (first download about 56 MB)…');
-      void detectRfDetr();
-      rfDetrTimer = setInterval(() => void detectRfDetr(), RF_DETR_INTERVAL_MS);
+      setRfDetrStatus('RF-DETR second-stage model will run after COCO-SSD (first download about 56 MB)…');
     } else {
       setRfDetrStatus('WebGPU unavailable; COCO-SSD remains active');
     }
@@ -386,7 +390,6 @@ export function useCamera() {
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
-      if (rfDetrTimer) clearInterval(rfDetrTimer);
       /* Dispose after pending inference has settled. */
       if (model) void model.dispose();
     };

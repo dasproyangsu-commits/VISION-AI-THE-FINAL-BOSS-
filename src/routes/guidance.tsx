@@ -44,6 +44,17 @@ function Guidance() {
     () => formatShortDetections(camera.detections, camera.video.current?.videoWidth ?? 1),
     [camera.detections, camera.video],
   );
+  const bestDetection = useMemo(
+    () => [...camera.detections].sort((a, b) => b.score - a.score)[0],
+    [camera.detections],
+  );
+  const bestDetectionPosition = bestDetection
+    ? (bestDetection.bbox[0] + bestDetection.bbox[2] / 2) / Math.max(1, camera.video.current?.videoWidth ?? 1) < 1 / 3
+      ? 'left'
+      : (bestDetection.bbox[0] + bestDetection.bbox[2] / 2) / Math.max(1, camera.video.current?.videoWidth ?? 1) > 2 / 3
+        ? 'right'
+        : 'center'
+    : '';
   const knownObjects = useMemo(
     () => selectKnownObjectReferences(personal.data?.items ?? []),
     [personal.data?.items],
@@ -65,12 +76,11 @@ function Guidance() {
         if (speechEnabled) speak(message);
         return;
       }
-      const detected = shortDetections.spoken;
-      const message = detected
-        ? `On-device analysis: ${detected}. COCO-SSD and RF-DETR results are combined when both models are available. These are detected object labels, not a full scene description; objects may be missed.`
-        : `The local detectors have not identified an object yet. ${camera.detectionStatus || 'The models are still loading.'} Keep the camera steady, improve the lighting, and point it clearly at the object.`;
+      const message = bestDetection
+        ? `Most confident object: ${bestDetection.class}, ${bestDetectionPosition} (${Math.round(bestDetection.score * 100)}% model confidence).`
+        : `No object has been identified yet. ${camera.detectionStatus || 'The models are still loading.'} Keep the camera steady, improve the lighting, and point it clearly at the object.`;
       setAnswer(message);
-      if (speechEnabled) speak(message);
+      if (speechEnabled && bestDetection) speak(message);
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'Unknown local processing error';
       const message = `On-device processing could not complete: ${detail.slice(0, 160)}.`;
@@ -79,7 +89,7 @@ function Guidance() {
     } finally {
       setBusy(false);
     }
-  }, [busy, camera.active, camera.detectionStatus, camera.video, photo, shortDetections.spoken, speechEnabled]);
+  }, [bestDetection, bestDetectionPosition, busy, camera.active, camera.detectionStatus, camera.video, photo, speechEnabled]);
 
   const compareKnownObjects = useCallback(async (announceNoMatch = false) => {
     const video = camera.video.current;
@@ -146,11 +156,12 @@ function Guidance() {
   }, [camera.active]);
 
   useEffect(() => {
-    if (!speechEnabled || busy || !camera.active || !shortDetections.spoken) return;
-    if (shortDetections.spoken !== lastSpoken.current && Date.now() - lastTime.current > 7000 && !window.speechSynthesis?.speaking) {
-      lastSpoken.current = shortDetections.spoken; lastTime.current = Date.now(); speak(`${shortDetections.spoken}.`);
+    if (!speechEnabled || busy || !camera.active || !bestDetection) return;
+    const spoken = `${bestDetection.class} ${bestDetectionPosition}, ${Math.round(bestDetection.score * 100)} percent confidence`;
+    if (spoken !== lastSpoken.current && Date.now() - lastTime.current > 7000 && !window.speechSynthesis?.speaking) {
+      lastSpoken.current = spoken; lastTime.current = Date.now(); speak(spoken);
     }
-  }, [shortDetections.spoken, camera.active, busy, speechEnabled]);
+  }, [bestDetection, bestDetectionPosition, camera.active, busy, speechEnabled]);
 
   useEffect(() => {if (!focus) return; const escape = (event: KeyboardEvent) => {if (event.key === 'Escape') setFocus(false);}; window.addEventListener('keydown', escape); return () => window.removeEventListener('keydown', escape);}, [focus]);
   return (
@@ -182,7 +193,7 @@ function Guidance() {
         <p className="safety-note">Live object detection and spoken object summaries run on-device without online image-analysis credits. Read Text uses local OCR. Start the camera to use both object detectors together; a selected photo can be used for text reading.</p>
         {busy && <p role="status" className="safety-note">Reading the image…</p>}
         {answer && <div className="result-band" aria-live="polite"><p>{answer}</p><Button variant="ghost" onClick={() => speak(answer)}><Volume2/>Read aloud</Button></div>}
-        <p className="safety-note">Movement automatically triggers spoken summaries of locally detected objects using COCO-SSD and RF-DETR when available. When movement is detected while the camera is active, up to twelve saved object reference photos are automatically compared with the live camera frame using an on-device visual similarity model; after its model is downloaded, comparisons run locally without paid AI credits. Matches are possible similarities, not confirmed identities. No manual check button is needed. Matches are suggestions, not guarantees. People are detected and described, not identified by name.</p>
+        <p className="safety-note">Movement automatically triggers a short spoken announcement of the highest-confidence detected object. Detailed model diagnostics remain visual and are not read aloud. When movement is detected while the camera is active, up to twelve saved object reference photos are automatically compared with the live camera frame using an on-device visual similarity model; after its model is downloaded, comparisons run locally without paid AI credits. Matches are possible similarities, not confirmed identities. No manual check button is needed. Matches are suggestions, not guarantees. People are detected and described, not identified by name.</p>
       </div>
     </VisionShell>
   );
