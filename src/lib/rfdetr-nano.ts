@@ -1,4 +1,10 @@
-import { loadAndCompile, loadLiteRt, Tensor } from '@litertjs/core';
+type LiteRtRuntime = {
+  loadAndCompile: (url: string, options: { accelerator: 'webgpu' | 'wasm' }) => Promise<LiteModel>;
+  loadLiteRt: (baseUrl: string, options?: { jspi?: boolean }) => Promise<void>;
+  Tensor: new (data: Float32Array, shape: number[]) => LiteTensor;
+};
+
+let liteRtRuntime: LiteRtRuntime | undefined;
 
 const WASM_BASE = 'https://cdn.jsdelivr.net/npm/@litertjs/core@2.6.0/wasm/';
 const GRAPH_A_URL = 'https://huggingface.co/litert-community/RF-DETR-Nano-LiteRT/resolve/main/rfdetr_graphA_fp16.tflite';
@@ -53,7 +59,11 @@ let runtimePromise: Promise<void> | undefined;
 let detectorPromise: Promise<{ graphA: LiteModel; graphB: LiteModel }> | undefined;
 
 async function ensureRuntime() {
-  runtimePromise ??= loadLiteRt(WASM_BASE, { jspi: true }).catch(error => {
+  runtimePromise ??= (async () => {
+    const moduleUrl = 'https://cdn.jsdelivr.net/npm/@litertjs/core@2.6.0/+esm';
+    liteRtRuntime = await import(/* @vite-ignore */ moduleUrl) as LiteRtRuntime;
+    await liteRtRuntime.loadLiteRt(WASM_BASE);
+  })().catch(error => {
     runtimePromise = undefined;
     throw error;
   });
@@ -63,9 +73,9 @@ async function ensureRuntime() {
 async function loadModels() {
   detectorPromise ??= (async () => {
     await ensureRuntime();
-    const graphA = await loadAndCompile(GRAPH_A_URL, { accelerator: 'webgpu' }) as unknown as LiteModel;
+    const graphA = await liteRtRuntime!.loadAndCompile(GRAPH_A_URL, { accelerator: 'webgpu' });
     try {
-      const graphB = await loadAndCompile(GRAPH_B_URL, { accelerator: 'wasm' }) as unknown as LiteModel;
+      const graphB = await liteRtRuntime!.loadAndCompile(GRAPH_B_URL, { accelerator: 'wasm' });
       return { graphA, graphB };
     } catch (error) {
       graphA.close?.();
@@ -136,7 +146,7 @@ function suppressOverlaps(items: RfDetrDetection[]) {
 export async function detectWithRfDetr(video: HTMLVideoElement): Promise<RfDetrDetection[]> {
   if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return [];
   const { graphA, graphB } = await loadModels();
-  const input = new Tensor(preprocess(video), [1, 3, MODEL_SIZE, MODEL_SIZE]);
+  const input = new liteRtRuntime!.Tensor(preprocess(video), [1, 3, MODEL_SIZE, MODEL_SIZE]);
   const graphAResults = await graphA.run([input]);
   input.delete?.();
 
@@ -172,8 +182,8 @@ export async function detectWithRfDetr(video: HTMLVideoElement): Promise<RfDetrD
   });
 
   const graphBInputs = graphB.getInputDetails();
-  const memoryTensor = new Tensor(memory, [1, PROPOSALS, HIDDEN]);
-  const referenceTensor = new Tensor(referencePoints, [1, QUERIES, 4]);
+  const memoryTensor = new liteRtRuntime!.Tensor(memory, [1, PROPOSALS, HIDDEN]);
+  const referenceTensor = new liteRtRuntime!.Tensor(referencePoints, [1, QUERIES, 4]);
   const orderedInputs = graphBInputs.map(detail =>
     shapeKey(detail.shape.slice(1)) === `${PROPOSALS},${HIDDEN}` ? memoryTensor : referenceTensor,
   );
