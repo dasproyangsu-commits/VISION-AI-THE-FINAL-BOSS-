@@ -62,7 +62,7 @@ function Guidance() {
         const recognized = await readTextLocally(image);
         const text = recognized.trim();
         const message = text
-          ? `Text detected on your device:\\n${text}`
+          ? `Text detected on your device:\n${text}`
           : 'I could not find clearly readable text. Move closer, hold the camera steady, and improve the lighting.';
         setAnswer(message);
         if (speechEnabled) speak(message);
