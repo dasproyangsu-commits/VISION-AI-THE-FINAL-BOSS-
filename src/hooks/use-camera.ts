@@ -155,21 +155,48 @@ export function useCamera() {
         if (playTimeout) clearTimeout(playTimeout);
       }
       if (current !== generation.current) return;
+      // Show the live preview as soon as HTML video playback starts. Optional
+      // camera controls must never block activation: some Android WebViews hang
+      // while applying focus constraints even though the camera stream is live.
       const videoTrack = media.getVideoTracks()[0];
-      const focusMode = await applyAutoFocus(videoTrack);
-      const torch = typeof videoTrack?.getCapabilities === 'function'
-        ? Boolean((videoTrack.getCapabilities() as TorchCapabilities).torch)
-        : false;
-      setTorchAvailable(torch); setTorchOn(false); setTorchError('');
-      if (current !== generation.current) return;
-      focusModeRef.current = focusMode;
       lastMotionAt.current = 0;
-      setActive(true); setMovementDetected(false); setDetecting(true); setDetectionStatus('Loading on-device object detector…');
-      setFocusStatus(focusMode === 'continuous' ? 'Checking focus · continuous autofocus enabled' : 'Checking focus…');
+      setActive(true);
+      setMovementDetected(false);
+      setDetecting(true);
+      setDetectionStatus('Loading on-device object detector…');
+      setFocusStatus('Camera active · checking autofocus…');
+      setStarting(false);
       media.getVideoTracks().forEach(track => {track.onended = stop;});
+
+      void (async () => {
+        const focusMode = await Promise.race([
+          applyAutoFocus(videoTrack),
+          new Promise<string>(resolve => setTimeout(() => resolve('standard'), 1500)),
+        ]);
+        if (current !== generation.current) return;
+        focusModeRef.current = focusMode;
+        setFocusStatus(focusMode === 'continuous' ? 'Checking focus · continuous autofocus enabled' : 'Camera active · standard focus');
+        let torch = false;
+        try {
+          torch = typeof videoTrack?.getCapabilities === 'function'
+            ? Boolean((videoTrack.getCapabilities() as TorchCapabilities).torch)
+            : false;
+        } catch {
+          torch = false;
+        }
+        if (current === generation.current) {
+          setTorchAvailable(torch);
+          setTorchOn(false);
+          setTorchError('');
+        }
+      })();
     } catch (e) {
       if (current === generation.current) {
-        stop(); setError(e instanceof DOMException && e.name === 'NotAllowedError' ? 'Camera access was denied. Allow it in your browser settings, or use a photo.' : 'The camera could not start. Check access, close other camera apps, and try again.');
+        const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+        stop();
+        setError(e instanceof DOMException && e.name === 'NotAllowedError'
+          ? 'Camera access was denied. Allow it in your browser settings, or use a photo.'
+          : `Camera startup failed — ${detail.slice(0, 180)}`);
       }
     } finally {if (current === generation.current) setStarting(false);}
   }
