@@ -134,8 +134,26 @@ export function useCamera() {
       stream.current = media;
       const element = video.current;
       if (!element) {stop(); return;}
+      // Keep the preview element mounted and renderable while playback starts.
+      // Android WebView can stall play() when the video has the HTML hidden attribute.
+      element.autoplay = true;
+      element.muted = true;
+      element.playsInline = true;
       element.srcObject = media;
-      await element.play();
+      let playTimeout: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          element.play(),
+          new Promise<never>((_, reject) => {
+            playTimeout = setTimeout(
+              () => reject(new Error('The camera opened, but its video preview did not start within 10 seconds. Close other camera apps and retry.')),
+              10000,
+            );
+          }),
+        ]);
+      } finally {
+        if (playTimeout) clearTimeout(playTimeout);
+      }
       if (current !== generation.current) return;
       const videoTrack = media.getVideoTracks()[0];
       const focusMode = await applyAutoFocus(videoTrack);
