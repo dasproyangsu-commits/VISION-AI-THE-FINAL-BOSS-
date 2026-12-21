@@ -25,8 +25,20 @@ interface SerialDisconnectEvent extends Event {
 type SerialNavigator = Navigator & { serial?: ArduinoSerialManager; usb?: unknown };
 type SupportState = 'checking' | 'supported' | 'unsupported';
 
+function isAndroidNativeContainer() {
+  // Capacitor's native bridge is the authoritative signal. The WebView user-agent
+  // is a defensive fallback for remotely hosted Capacitor shells where the app
+  // bundle can report the web platform before the bridge finishes initializing.
+  const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const isAndroidWebView = /Android/i.test(userAgent) && /;\\s*wv\\)/i.test(userAgent);
+  const hasCapacitorBridge = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+  return hasCapacitorBridge || isAndroidWebView;
+}
+
 function getSerialAccess() {
-  if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+  // Never let an Android app shell fall through to browser Web Serial/WebUSB.
+  // The browser chooser cannot access the native Android USB host stack.
+  if (isAndroidNativeContainer()) {
     return { transport: 'android-native' as const };
   }
   const browser = navigator as SerialNavigator;
