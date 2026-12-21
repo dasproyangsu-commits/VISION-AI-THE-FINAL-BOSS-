@@ -157,8 +157,16 @@ export async function compareKnownObjectsLocally(
     const crop = cropVideoDetection(liveFrame, detection.bbox);
     if (crop) liveCandidates.push(crop);
   }
-  const liveEmbeddings = await Promise.all(liveCandidates.map(candidate => imageEmbedding(model, candidate)));
-  const referenceFeatures = await Promise.all(selected.map(item => referenceEmbeddings(model, item)));
+  // Run model inference sequentially to avoid allocating many TensorFlow tensors
+  // at once on lower-memory Android devices.
+  const liveEmbeddings: number[][] = [];
+  for (const candidate of liveCandidates) {
+    liveEmbeddings.push(await imageEmbedding(model, candidate));
+  }
+  const referenceFeatures: number[][][] = [];
+  for (const item of selected) {
+    referenceFeatures.push(await referenceEmbeddings(model, item));
+  }
 
   let best: { name: string; similarity: number } | null = null;
   for (let index = 0; index < selected.length; index += 1) {
