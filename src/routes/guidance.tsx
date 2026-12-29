@@ -29,8 +29,8 @@ function Guidance() {
   const [busy, setBusy] = useState(false);
   const [focus, setFocus] = useState(false);
   const [photo, setPhoto] = useState('');
-  const lastSpoken = useRef('');
-  const lastTime = useRef(0);
+  const lastAnnouncedDetection = useRef('');
+  const lastDetectionSeenAt = useRef(0);
   const lastAutoDescribe = useRef(0);
   const lastDescribedMovementCount = useRef(0);
   const busyRef = useRef(busy);
@@ -60,6 +60,27 @@ function Guidance() {
     () => selectKnownObjectReferences(personal.data?.items ?? []),
     [personal.data?.items],
   );
+  const voice = useVoiceAssistant();
+  const distanceSensors = useDistanceSensors();
+  const distanceIsFresh = Boolean(
+    distanceSensors.connected && distanceSensors.reading &&
+    Date.now() - distanceSensors.reading.receivedAt <= 3500
+  );
+  const preferredSensor = bestDetectionPosition === 'left' ? 'left' : bestDetectionPosition === 'right' ? 'right' : 'center';
+  const availableDistances = distanceIsFresh && distanceSensors.reading
+    ? ([
+        { side: preferredSensor, value: distanceSensors.reading[preferredSensor] },
+        ...(['left', 'center', 'right'] as const).filter(side => side !== preferredSensor).map(side => ({ side, value: distanceSensors.reading?.[side] ?? null })),
+      ]).filter((entry): entry is { side: 'left' | 'center' | 'right'; value: number } =>
+        typeof entry.value === 'number' && Number.isFinite(entry.value) && entry.value >= 2 && entry.value <= 300
+      )
+    : [];
+  const selectedDistance = availableDistances[0];
+  const hasMeasuredDistance = Boolean(selectedDistance);
+  const combinedDetectionMessage = bestDetection && selectedDistance
+    ? bestDetection.class + ' detected, ' + Math.round(bestDetection.score * 100) + ' percent confidence, ' + selectedDistance.value + ' centimetres away, measured by the ' + selectedDistance.side + ' ultrasonic sensor.'
+    : '';
+
   const analyze = useCallback(async (readText = false, _request = SHORT_SCENE_PROMPT, _short = false, imageOverride?: string) => {
     if (busy || objectMatchRunning.current) return;
     setBusy(true);
@@ -78,10 +99,10 @@ function Guidance() {
         return;
       }
       const message = bestDetection
-        ? combinedDetectionMessage
+        ? combinedDetectionMessage || `${bestDetection.class} detected, ${Math.round(bestDetection.score * 100)} percent confidence. Waiting for a fresh ${bestDetectionPosition} ultrasonic distance reading.`
         : `No object has been identified yet. ${camera.detectionStatus || 'The models are still loading.'} Keep the camera steady, improve the lighting, and point it clearly at the object.`;
       setAnswer(message);
-      if (speechEnabled && bestDetection) speak(message);
+      // Object-and-distance speech is handled by one deduplicated live announcement effect below.
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'Unknown local processing error';
       const message = `On-device processing could not complete: ${detail.slice(0, 160)}.`;
@@ -116,24 +137,6 @@ function Guidance() {
       if (speechEnabled) speak(message);
     } finally { objectMatchRunning.current = false; }
   }, [camera.active, camera.video, knownObjects, speechEnabled, user]);
-  const voice = useVoiceAssistant();
-  const distanceSensors = useDistanceSensors();
-  const directionDistance = bestDetectionPosition === 'left'
-    ? distanceSensors.reading?.left
-    : bestDetectionPosition === 'right'
-      ? distanceSensors.reading?.right
-      : distanceSensors.reading?.center;
-  const distanceIsFresh = Boolean(
-    distanceSensors.connected &&
-    distanceSensors.reading &&
-    Date.now() - distanceSensors.reading.receivedAt <= 2500
-  );
-  const distancePhrase = distanceIsFresh && directionDistance !== null && directionDistance !== undefined
-    ? `${directionDistance} centimetres on the ${bestDetectionPosition} ultrasonic sensor`
-    : `distance unavailable for the ${bestDetectionPosition || 'matching'} direction`;
-  const combinedDetectionMessage = bestDetection
-    ? `${bestDetection.class} detected, ${Math.round(bestDetection.score * 100)} percent confidence. ${distancePhrase}.`
-    : '';
   useEffect(() => {
     const handleQuestion = (event: Event) => {
       const request = (event as CustomEvent<string>).detail?.trim();
@@ -170,16 +173,35 @@ function Guidance() {
     return () => { window.clearTimeout(initial); window.clearInterval(interval); };
   }, [user, camera.active, camera.video, knownObjects, compareKnownObjects]);
   useEffect(() => {
-    if (!camera.active) { lastAutoDescribe.current = 0; lastDescribedMovementCount.current = 0; lastSpoken.current = ''; lastObjectMatchAt.current = 0; lastObjectMatch.current = ''; }
+    if (!camera.active) { lastAutoDescribe.current = 0; lastDescribedMovementCount.current = 0; lastAnnouncedDetection.current = ''; lastDetectionSeenAt.current = 0; lastObjectMatchAt.current = 0; lastObjectMatch.current = ''; }
   }, [camera.active]);
 
   useEffect(() => {
-    if (!speechEnabled || busy || !camera.active || !bestDetection) return;
-    const spoken = combinedDetectionMessage;
-    if (spoken !== lastSpoken.current && Date.now() - lastTime.current > 7000 && !window.speechSynthesis?.speaking) {
-      lastSpoken.current = spoken; lastTime.current = Date.now(); speak(spoken);
+    if (!camera.active) {
+      lastAnnouncedDetection.current = '';
+      lastDetectionSeenAt.current = 0;
+      return;
     }
-  }, [bestDetection, bestDetectionPosition, camera.active, busy, speechEnabled, combinedDetectionMessage]);
+    if (bestDetection) lastDetectionSeenAt.current = Date.now();
+    const detectionKey = bestDetection ? bestDetection.class + ':' + bestDetectionPosition : '';
+    const announceWhenReady = () => {
+      const now = Date.now();
+      if (!detectionKey) {
+        if (now - lastDetectionSeenAt.current > 2500) lastAnnouncedDetection.current = '';
+        return;
+      }
+      if (!speechEnabled || busy || !hasMeasuredDistance || !combinedDetectionMessage) return;
+      if (lastAnnouncedDetection.current === detectionKey) return;
+      // Native Android TTS is not reflected by window.speechSynthesis.speaking.
+      // Do not use that browser-only flag to suppress announcements in the APK.
+      lastAnnouncedDetection.current = detectionKey;
+      setAnswer(combinedDetectionMessage);
+      speak(combinedDetectionMessage);
+    };
+    announceWhenReady();
+    const retry = window.setInterval(announceWhenReady, 300);
+    return () => window.clearInterval(retry);
+  }, [bestDetection, bestDetectionPosition, camera.active, busy, speechEnabled, combinedDetectionMessage, hasMeasuredDistance, distanceSensors.reading]);
 
   useEffect(() => {if (!focus) return; const escape = (event: KeyboardEvent) => {if (event.key === 'Escape') setFocus(false);}; window.addEventListener('keydown', escape); return () => window.removeEventListener('keydown', escape);}, [focus]);
   return (
@@ -190,7 +212,7 @@ function Guidance() {
         <span className="eyebrow">SEE BEYOND THE SCREEN</span>
         <h1 className="page-heading">Live guidance.</h1>
         </div><Button variant="outline" data-voice-control="full-camera-view" aria-pressed={focus} onClick={() => setFocus(!focus)}>{focus ? <Minimize/> : <Maximize/>}{focus ? 'Exit camera view' : 'Full camera view'}</Button></div>
-        <p className="safety-note">Not a navigation or emergency safety system. Detection can miss objects. Distances, motion and toxicity cannot be determined from this camera.</p>
+        <p className="safety-note">Not a navigation or emergency safety system. Camera detections are paired with the nearest left, centre or right ultrasonic sensor zone; the sensor measures the nearest reflecting surface in its beam, so the distance-to-object match is approximate.</p>
         <div className="camera-stage">
           <video ref={camera.video} autoPlay muted playsInline aria-label="Live camera" className={camera.active ? "camera-preview camera-preview-active" : "camera-preview"}/>
           {!camera.active && (photo ? <img src={photo} alt="Selected image for analysis" className="h-full w-full object-contain"/> : <div className="camera-placeholder"><Camera/><p>Camera off</p></div>)}
