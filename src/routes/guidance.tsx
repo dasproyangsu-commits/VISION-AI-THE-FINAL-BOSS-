@@ -90,7 +90,7 @@ function Guidance() {
     } finally {
       setBusy(false);
     }
-  }, [bestDetection, bestDetectionPosition, busy, camera.active, camera.detectionStatus, camera.video, photo, speechEnabled]);
+  }, [bestDetection, bestDetectionPosition, busy, camera.active, camera.detectionStatus, camera.video, distancePhrase, photo, speechEnabled]);
 
   const compareKnownObjects = useCallback(async (announceNoMatch = false) => {
     const video = camera.video.current;
