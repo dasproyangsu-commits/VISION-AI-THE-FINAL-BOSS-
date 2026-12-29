@@ -7,6 +7,7 @@ import { useAuth } from '@/components/auth-provider';
 import { useCamera } from '@/hooks/use-camera';
 import { usePersonal } from '@/hooks/use-personal';
 import { useVoiceAssistant } from '@/components/voice-assistant-provider';
+import { useDistanceSensors } from '@/components/distance-sensor-provider';
 import { captureFrame, formatShortDetections, imageFromFile } from '@/lib/camera';
 import { compareKnownObjectsLocally, selectKnownObjectReferences } from '@/lib/known-object-matching';
 import { readTextLocally } from '@/lib/local-ocr';
@@ -77,7 +78,7 @@ function Guidance() {
         return;
       }
       const message = bestDetection
-        ? `Most confident object: ${bestDetection.class}, ${bestDetectionPosition} (${Math.round(bestDetection.score * 100)}% model confidence).`
+        ? `${bestDetection.class} detected, ${Math.round(bestDetection.score * 100)}% confidence, ${distancePhrase}.`
         : `No object has been identified yet. ${camera.detectionStatus || 'The models are still loading.'} Keep the camera steady, improve the lighting, and point it clearly at the object.`;
       setAnswer(message);
       if (speechEnabled && bestDetection) speak(message);
@@ -89,7 +90,7 @@ function Guidance() {
     } finally {
       setBusy(false);
     }
-  }, [bestDetection, bestDetectionPosition, busy, camera.active, camera.detectionStatus, camera.video, photo, speechEnabled]);
+  }, [bestDetection, bestDetectionPosition, busy, camera.active, camera.detectionStatus, camera.video, distancePhrase, photo, speechEnabled]);
 
   const compareKnownObjects = useCallback(async (announceNoMatch = false) => {
     const video = camera.video.current;
@@ -116,6 +117,16 @@ function Guidance() {
     } finally { objectMatchRunning.current = false; }
   }, [camera.active, camera.video, knownObjects, speechEnabled, user]);
   const voice = useVoiceAssistant();
+  const distanceSensors = useDistanceSensors();
+  const directionDistance = bestDetectionPosition === 'left'
+    ? distanceSensors.reading?.left
+    : bestDetectionPosition === 'right'
+      ? distanceSensors.reading?.right
+      : distanceSensors.reading?.center;
+  const distanceIsFresh = Boolean(distanceSensors.connected && distanceSensors.reading && Date.now() - distanceSensors.reading.receivedAt <= 2500);
+  const distancePhrase = distanceIsFresh && directionDistance !== null && directionDistance !== undefined
+    ? `approximately ${directionDistance} centimetres away, measured by the ${bestDetectionPosition} ultrasonic sensor`
+    : 'distance unavailable (connect the Arduino sensors and ensure the matching sensor has a valid reading)';
   useEffect(() => {
     const handleQuestion = (event: Event) => {
       const request = (event as CustomEvent<string>).detail?.trim();
@@ -157,11 +168,11 @@ function Guidance() {
 
   useEffect(() => {
     if (!speechEnabled || busy || !camera.active || !bestDetection) return;
-    const spoken = `${bestDetection.class} ${bestDetectionPosition}, ${Math.round(bestDetection.score * 100)} percent confidence`;
+    const spoken = `${bestDetection.class} ${bestDetectionPosition}, ${Math.round(bestDetection.score * 100)} percent confidence, ${distancePhrase}`;
     if (spoken !== lastSpoken.current && Date.now() - lastTime.current > 7000 && !window.speechSynthesis?.speaking) {
       lastSpoken.current = spoken; lastTime.current = Date.now(); speak(spoken);
     }
-  }, [bestDetection, bestDetectionPosition, camera.active, busy, speechEnabled]);
+  }, [bestDetection, bestDetectionPosition, camera.active, busy, speechEnabled, distancePhrase]);
 
   useEffect(() => {if (!focus) return; const escape = (event: KeyboardEvent) => {if (event.key === 'Escape') setFocus(false);}; window.addEventListener('keydown', escape); return () => window.removeEventListener('keydown', escape);}, [focus]);
   return (
@@ -190,6 +201,7 @@ function Guidance() {
         </section>}
         <p role="status" className="safety-note">{camera.error || camera.torchError || (voice.listening ? `Listening for VISION AI ACTIVATE followed by your question. ${voice.status}` : voice.status)}</p>
         {camera.active && <><p role="status" className="safety-note">{camera.detectionStatus}{camera.focusStatus ? ` · ${camera.focusStatus}` : ''}</p><div className="flex flex-wrap gap-3 mt-3">{shortDetections.items.map(d => <span key={`${d.label}-${d.position}`} className="border border-border rounded-md px-3 py-2 text-sm">{d.count > 1 ? `${d.count} ${d.label}s` : d.label} · {d.position}</span>)}</div></>}
+        <section className="utility-band" aria-live="polite"><div><strong>Object distance · three ultrasonic sensors</strong><p>{distanceSensors.connected ? distanceSensors.status : 'Connect Arduino to pair object detections with measured distances.'}</p><p>Left: {distanceSensors.reading?.left == null ? 'No reading' : `${distanceSensors.reading.left} cm`} · Centre: {distanceSensors.reading?.center == null ? 'No reading' : `${distanceSensors.reading.center} cm`} · Right: {distanceSensors.reading?.right == null ? 'No reading' : `${distanceSensors.reading.right} cm`}</p></div></section>
         <p className="safety-note">Live object detection and spoken object summaries run on-device without online image-analysis credits. Read Text uses local OCR. Start the camera to use both object detectors together; a selected photo can be used for text reading.</p>
         {busy && <p role="status" className="safety-note">Reading the image…</p>}
         {answer && <div className="result-band" aria-live="polite"><p>{answer}</p><Button variant="ghost" onClick={() => speak(answer)}><Volume2/>Read aloud</Button></div>}
