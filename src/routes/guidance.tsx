@@ -62,19 +62,23 @@ function Guidance() {
   );
   const voice = useVoiceAssistant();
   const distanceSensors = useDistanceSensors();
-  const directionDistance = bestDetectionPosition === 'left'
-    ? distanceSensors.reading?.left
-    : bestDetectionPosition === 'right'
-      ? distanceSensors.reading?.right
-      : distanceSensors.reading?.center;
   const distanceIsFresh = Boolean(
-    distanceSensors.connected &&
-    distanceSensors.reading &&
+    distanceSensors.connected && distanceSensors.reading &&
     Date.now() - distanceSensors.reading.receivedAt <= 3500
   );
-  const hasMeasuredDistance = distanceIsFresh && typeof directionDistance === 'number' && Number.isFinite(directionDistance);
-  const combinedDetectionMessage = bestDetection && hasMeasuredDistance
-    ? `${bestDetection.class} detected, ${Math.round(bestDetection.score * 100)} percent confidence, ${directionDistance} centimetres away, measured by the ${bestDetectionPosition} ultrasonic sensor.`
+  const preferredSensor = bestDetectionPosition === 'left' ? 'left' : bestDetectionPosition === 'right' ? 'right' : 'center';
+  const availableDistances = distanceIsFresh && distanceSensors.reading
+    ? ([
+        { side: preferredSensor, value: distanceSensors.reading[preferredSensor] },
+        ...(['left', 'center', 'right'] as const).filter(side => side !== preferredSensor).map(side => ({ side, value: distanceSensors.reading?.[side] ?? null })),
+      ]).filter((entry): entry is { side: 'left' | 'center' | 'right'; value: number } =>
+        typeof entry.value === 'number' && Number.isFinite(entry.value) && entry.value >= 2 && entry.value <= 300
+      )
+    : [];
+  const selectedDistance = availableDistances[0];
+  const hasMeasuredDistance = Boolean(selectedDistance);
+  const combinedDetectionMessage = bestDetection && selectedDistance
+    ? bestDetection.class + ' detected, ' + Math.round(bestDetection.score * 100) + ' percent confidence, ' + selectedDistance.value + ' centimetres away, measured by the ' + selectedDistance.side + ' ultrasonic sensor.'
     : '';
 
   const analyze = useCallback(async (readText = false, _request = SHORT_SCENE_PROMPT, _short = false, imageOverride?: string) => {
@@ -174,15 +178,20 @@ function Guidance() {
   }, [camera.active]);
 
   useEffect(() => {
-    // Pair a live camera detection with a fresh numeric reading before speaking.
-    // The horizontal bounding-box sector selects left, centre or right sensor.
-    if (!speechEnabled || busy || !camera.active || !bestDetection || !hasMeasuredDistance || !combinedDetectionMessage) return;
-    const spoken = combinedDetectionMessage;
-    if (spoken !== lastSpoken.current && Date.now() - lastTime.current > 7000 && !window.speechSynthesis?.speaking) {
+    // Retry while a fresh sensor value is available; don't miss speech if another prompt is playing.
+    if (!speechEnabled || !camera.active || !bestDetection) return;
+    const announceWhenReady = () => {
+      if (busy || !hasMeasuredDistance || !combinedDetectionMessage) return;
+      const spoken = combinedDetectionMessage;
+      if (spoken === lastSpoken.current || Date.now() - lastTime.current <= 7000) return;
+      if ('speechSynthesis' in window && window.speechSynthesis.speaking) return;
       lastSpoken.current = spoken;
       lastTime.current = Date.now();
       speak(spoken);
-    }
+    };
+    announceWhenReady();
+    const retry = window.setInterval(announceWhenReady, 500);
+    return () => window.clearInterval(retry);
   }, [bestDetection, bestDetectionPosition, camera.active, busy, speechEnabled, combinedDetectionMessage, hasMeasuredDistance, distanceSensors.reading]);
 
   useEffect(() => {if (!focus) return; const escape = (event: KeyboardEvent) => {if (event.key === 'Escape') setFocus(false);}; window.addEventListener('keydown', escape); return () => window.removeEventListener('keydown', escape);}, [focus]);
