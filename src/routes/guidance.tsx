@@ -29,8 +29,8 @@ function Guidance() {
   const [busy, setBusy] = useState(false);
   const [focus, setFocus] = useState(false);
   const [photo, setPhoto] = useState('');
-  const lastSpoken = useRef('');
-  const lastTime = useRef(0);
+  const lastAnnouncedDetection = useRef('');
+  const lastDetectionSeenAt = useRef(0);
   const lastAutoDescribe = useRef(0);
   const lastDescribedMovementCount = useRef(0);
   const busyRef = useRef(busy);
@@ -102,8 +102,7 @@ function Guidance() {
         ? combinedDetectionMessage || `${bestDetection.class} detected, ${Math.round(bestDetection.score * 100)} percent confidence. Waiting for a fresh ${bestDetectionPosition} ultrasonic distance reading.`
         : `No object has been identified yet. ${camera.detectionStatus || 'The models are still loading.'} Keep the camera steady, improve the lighting, and point it clearly at the object.`;
       setAnswer(message);
-      // Never speak an object-only result: wait until its matching sensor has a fresh numeric measurement.
-      if (speechEnabled && combinedDetectionMessage) speak(combinedDetectionMessage);
+      // Object-and-distance speech is handled by one deduplicated live announcement effect below.
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'Unknown local processing error';
       const message = `On-device processing could not complete: ${detail.slice(0, 160)}.`;
@@ -174,23 +173,33 @@ function Guidance() {
     return () => { window.clearTimeout(initial); window.clearInterval(interval); };
   }, [user, camera.active, camera.video, knownObjects, compareKnownObjects]);
   useEffect(() => {
-    if (!camera.active) { lastAutoDescribe.current = 0; lastDescribedMovementCount.current = 0; lastSpoken.current = ''; lastObjectMatchAt.current = 0; lastObjectMatch.current = ''; }
+    if (!camera.active) { lastAutoDescribe.current = 0; lastDescribedMovementCount.current = 0; lastAnnouncedDetection.current = ''; lastDetectionSeenAt.current = 0; lastObjectMatchAt.current = 0; lastObjectMatch.current = ''; }
   }, [camera.active]);
 
   useEffect(() => {
-    // Retry while a fresh sensor value is available; don't miss speech if another prompt is playing.
-    if (!speechEnabled || !camera.active || !bestDetection) return;
+    if (!camera.active) {
+      lastAnnouncedDetection.current = '';
+      lastDetectionSeenAt.current = 0;
+      return;
+    }
+    if (bestDetection) lastDetectionSeenAt.current = Date.now();
+    const detectionKey = bestDetection ? bestDetection.class + ':' + bestDetectionPosition : '';
     const announceWhenReady = () => {
-      if (busy || !hasMeasuredDistance || !combinedDetectionMessage) return;
-      const spoken = combinedDetectionMessage;
-      if (spoken === lastSpoken.current || Date.now() - lastTime.current <= 7000) return;
-      if ('speechSynthesis' in window && window.speechSynthesis.speaking) return;
-      lastSpoken.current = spoken;
-      lastTime.current = Date.now();
-      speak(spoken);
+      const now = Date.now();
+      if (!detectionKey) {
+        if (now - lastDetectionSeenAt.current > 2500) lastAnnouncedDetection.current = '';
+        return;
+      }
+      if (!speechEnabled || busy || !hasMeasuredDistance || !combinedDetectionMessage) return;
+      if (lastAnnouncedDetection.current === detectionKey) return;
+      // Native Android TTS is not reflected by window.speechSynthesis.speaking.
+      // Do not use that browser-only flag to suppress announcements in the APK.
+      lastAnnouncedDetection.current = detectionKey;
+      setAnswer(combinedDetectionMessage);
+      speak(combinedDetectionMessage);
     };
     announceWhenReady();
-    const retry = window.setInterval(announceWhenReady, 500);
+    const retry = window.setInterval(announceWhenReady, 300);
     return () => window.clearInterval(retry);
   }, [bestDetection, bestDetectionPosition, camera.active, busy, speechEnabled, combinedDetectionMessage, hasMeasuredDistance, distanceSensors.reading]);
 
