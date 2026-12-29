@@ -78,7 +78,7 @@ function Guidance() {
         return;
       }
       const message = bestDetection
-        ? `${bestDetection.class} detected, ${Math.round(bestDetection.score * 100)}% confidence, ${distancePhrase}.`
+        ? combinedDetectionMessage
         : `No object has been identified yet. ${camera.detectionStatus || 'The models are still loading.'} Keep the camera steady, improve the lighting, and point it clearly at the object.`;
       setAnswer(message);
       if (speechEnabled && bestDetection) speak(message);
@@ -90,7 +90,7 @@ function Guidance() {
     } finally {
       setBusy(false);
     }
-  }, [bestDetection, bestDetectionPosition, busy, camera.active, camera.detectionStatus, camera.video, distancePhrase, photo, speechEnabled]);
+  }, [bestDetection, bestDetectionPosition, busy, camera.active, camera.detectionStatus, camera.video, combinedDetectionMessage, photo, speechEnabled]);
 
   const compareKnownObjects = useCallback(async (announceNoMatch = false) => {
     const video = camera.video.current;
@@ -123,10 +123,17 @@ function Guidance() {
     : bestDetectionPosition === 'right'
       ? distanceSensors.reading?.right
       : distanceSensors.reading?.center;
-  const distanceIsFresh = Boolean(distanceSensors.connected && distanceSensors.reading && Date.now() - distanceSensors.reading.receivedAt <= 2500);
+  const distanceIsFresh = Boolean(
+    distanceSensors.connected &&
+    distanceSensors.reading &&
+    Date.now() - distanceSensors.reading.receivedAt <= 2500
+  );
   const distancePhrase = distanceIsFresh && directionDistance !== null && directionDistance !== undefined
-    ? `approximately ${directionDistance} centimetres away, measured by the ${bestDetectionPosition} ultrasonic sensor`
-    : 'distance unavailable (connect the Arduino sensors and ensure the matching sensor has a valid reading)';
+    ? `${directionDistance} centimetres on the ${bestDetectionPosition} ultrasonic sensor`
+    : `distance unavailable for the ${bestDetectionPosition || 'matching'} direction`;
+  const combinedDetectionMessage = bestDetection
+    ? `${bestDetection.class} detected, ${Math.round(bestDetection.score * 100)} percent confidence. ${distancePhrase}.`
+    : '';
   useEffect(() => {
     const handleQuestion = (event: Event) => {
       const request = (event as CustomEvent<string>).detail?.trim();
@@ -168,11 +175,11 @@ function Guidance() {
 
   useEffect(() => {
     if (!speechEnabled || busy || !camera.active || !bestDetection) return;
-    const spoken = `${bestDetection.class} ${bestDetectionPosition}, ${Math.round(bestDetection.score * 100)} percent confidence, ${distancePhrase}`;
+    const spoken = combinedDetectionMessage;
     if (spoken !== lastSpoken.current && Date.now() - lastTime.current > 7000 && !window.speechSynthesis?.speaking) {
       lastSpoken.current = spoken; lastTime.current = Date.now(); speak(spoken);
     }
-  }, [bestDetection, bestDetectionPosition, camera.active, busy, speechEnabled, distancePhrase]);
+  }, [bestDetection, bestDetectionPosition, camera.active, busy, speechEnabled, combinedDetectionMessage]);
 
   useEffect(() => {if (!focus) return; const escape = (event: KeyboardEvent) => {if (event.key === 'Escape') setFocus(false);}; window.addEventListener('keydown', escape); return () => window.removeEventListener('keydown', escape);}, [focus]);
   return (
