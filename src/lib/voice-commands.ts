@@ -49,7 +49,7 @@ export function voiceControlId(target: string) {
 }
 
 function navigationCommand(text: string): VoiceCommand | null {
-  const match = text.match(/^(?:open|go to|take me to|show)\s+(.+)$/);
+  const match = text.match(/^(?:open|go to|take me to|navigate to|switch to|show)\s+(.+)$/);
   if (!match?.[1]) return null;
   const target = match[1].replace(/^(?:the\s+)?/, '').replace(/\s+page$/, '');
   const routes: Array<{ names: string[]; to: VoiceRoute; label: string }> = [
