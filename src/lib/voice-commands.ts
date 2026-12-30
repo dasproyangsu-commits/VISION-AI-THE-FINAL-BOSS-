@@ -11,6 +11,9 @@ export type VoiceCommand =
 
 const CONTROL_ALIASES: Record<string, string> = {
   camera: 'camera',
+  'live guidance': 'camera',
+  'live camera': 'camera',
+  'object detection': 'camera',
   'movement monitoring': 'movement-monitoring',
   monitoring: 'movement-monitoring',
   'sudden jerk': 'movement-monitoring',
@@ -51,7 +54,7 @@ function navigationCommand(text: string): VoiceCommand | null {
   const target = match[1].replace(/^(?:the\s+)?/, '').replace(/\s+page$/, '');
   const routes: Array<{ names: string[]; to: VoiceRoute; label: string }> = [
     { names: ['home', 'home screen'], to: '/', label: 'Home' },
-    { names: ['guidance', 'live guidance', 'camera'], to: '/guidance', label: 'Live guidance' },
+    { names: ['guidance', 'live guidance', 'camera', 'live camera', 'camera guidance', 'object detection'], to: '/guidance', label: 'Live guidance' },
     { names: ['known', 'known objects', 'known people', 'library'], to: '/known', label: 'Known objects and people' },
     { names: ['assistant', 'voice assistant'], to: '/assistant', label: 'Voice assistant' },
     { names: ['settings', 'profile', 'device settings'], to: '/settings', label: 'Settings' },
