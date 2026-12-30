@@ -21,6 +21,8 @@ describe('Global voice assistant commands', () => {
   it('opens named pages', () => {
     expect(parseVoiceCommand('open live guidance')).toEqual({ type: 'navigate', to: '/guidance', label: 'Live guidance' });
     expect(parseVoiceCommand('go to known objects')).toEqual({ type: 'navigate', to: '/known', label: 'Known objects and people' });
+    expect(parseVoiceCommand('navigate to object detection')).toEqual({ type: 'navigate', to: '/guidance', label: 'Live guidance' });
+    expect(parseVoiceCommand('start live guidance')).toMatchObject({ type: 'control', control: 'camera', desired: true });
   });
   it('turns camera, movement monitoring, sound and spoken feedback on or off', () => {
     expect(parseVoiceCommand('start camera')).toMatchObject({ type: 'control', control: 'camera', desired: true });

@@ -76,7 +76,7 @@ export function useSpeech(onTranscript: (text: string) => void) {
     recognition.current = instance;
     instance.continuous = continuousMode.current;
     instance.interimResults = false;
-    instance.lang = 'en-US';
+    instance.lang = 'en-IN';
 
     instance.onresult = event => {
       if (currentSession !== session.current || instance !== recognition.current) return;
@@ -190,7 +190,7 @@ export function useSpeech(onTranscript: (text: string) => void) {
           await removeNativeListeners();
           return;
         }
-        await NativeVoiceRecognition.startListening({ language: 'en-US' });
+        await NativeVoiceRecognition.startListening({ language: 'en-IN' });
         nativeActive.current = true;
         setInputLabel('Android speech service');
         setListening(true);

@@ -20,7 +20,7 @@ import com.getcapacitor.annotation.PermissionCallback;
 import java.util.ArrayList;
 import java.util.Locale;
 
-/** Foreground-only Android speech recognition bridge for the hosted Capacitor UI. */
+/** Foreground-only Android speech recognition bridge for the locally bundled Capacitor app. */
 @CapacitorPlugin(
     name = "VisionAidVoiceRecognition",
     permissions = { @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO }) }
@@ -124,8 +124,8 @@ public class VoiceRecognitionPlugin extends Plugin {
             }
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.US.toLanguageTag());
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Locale.US.toLanguageTag());
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.forLanguageTag("en-IN").toLanguageTag());
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Locale.forLanguageTag("en-IN").toLanguageTag());
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
             intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
             recognizer.startListening(intent);

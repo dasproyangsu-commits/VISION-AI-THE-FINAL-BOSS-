@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/components/auth-provider';
 import { useSpeech } from '@/hooks/use-speech';
 import { askVisionAid } from '@/lib/personal.functions';
+import { askGuestVoiceQuestion } from '@/lib/guest-voice-assistant';
 import { speak } from '@/lib/visionaid';
 import { commandAfterWakeWord, normalizeVoiceText, parseVoiceCommand, VOICE_WAKE_WINDOW_MS, type VoiceCommand, type VoiceRoute } from '@/lib/voice-commands';
 
@@ -132,7 +133,20 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (!user) {
-      announce('Sign in to ask the assistant questions. Voice navigation and screen controls are still available.');
+      if (busy) return;
+      setBusy(true);
+      setAnswer('');
+      setStatus('Searching the internet for an answer…');
+      try {
+        const result = await askGuestVoiceQuestion(command.question, true);
+        setAnswer(result.answer);
+        setStatus(`Answer found from ${result.sourceTitle}.`);
+        speak(result.answer);
+      } catch (error) {
+        announce(error instanceof Error ? error.message : 'The internet assistant could not answer right now. Check your connection and try again.');
+      } finally {
+        setBusy(false);
+      }
       return;
     }
     if (busy) return;
